@@ -12,12 +12,13 @@ const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Access-Control-Expose-Headers": "Retry-After",
 };
 
-const json = (body: unknown, status = 200) =>
+const json = (body: unknown, status = 200, extraHeaders: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), {
     status,
-    headers: { ...corsHeaders, "Content-Type": "application/json" },
+    headers: { ...corsHeaders, ...extraHeaders, "Content-Type": "application/json" },
   });
 
 const sha256 = async (value: string) => {
@@ -28,6 +29,55 @@ const sha256 = async (value: string) => {
 
 const clean = (v: unknown, max = 500) =>
   typeof v === "string" ? v.trim().slice(0, max) : "";
+
+function isValidIpAddress(value: string): boolean {
+  const ip = value.trim();
+  if (!ip || ip.length > 64 || ip.includes(",")) return false;
+  if (ip.includes(":")) {
+    try {
+      return new URL("http://[" + ip + "]/").hostname.length > 0;
+    } catch {
+      return false;
+    }
+  }
+  return /^(?:(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])$/.test(ip);
+}
+
+// Trust only the Cloudflare-provided client address. Never fall back to
+// caller-controlled X-Forwarded-For or X-Real-IP.
+function getTrustedClientIp(req: Request): string | null {
+  const value = req.headers.get("cf-connecting-ip");
+  if (!value) return null;
+  const ip = value.trim();
+  return isValidIpAddress(ip) ? ip : null;
+}
+
+async function recordMalformedRespondAttempt(db: any, req: Request, status = 400) {
+  const ipAddress = getTrustedClientIp(req);
+  if (!ipAddress) {
+    return json({ error: "Could not verify the client IP address." }, 503);
+  }
+  const ipHash = await sha256("respond-ip|" + ipAddress);
+  const { data, error } = await db.rpc("record_respond_attempt", {
+    p_bucket: "ip",
+    p_ip_hash: ipHash,
+    p_request_id: "RESPOND-IP",
+    p_max_failures: 30,
+  });
+  if (error || !data) {
+    console.error("malformed Respond rate-limit check failed", error);
+    return json({ error: "Could not verify the response rate limit." }, 503);
+  }
+  if (data.allowed !== true) {
+    const retryAfter = Math.max(1, Number(data.retry_after_seconds) || 1);
+    return json(
+      { error: "Terlalu banyak percobaan. Coba lagi dalam 15 menit.", retryAfter },
+      429,
+      { "Retry-After": String(retryAfter) },
+    );
+  }
+  return json({ error: "Invalid JSON body." }, status);
+}
 
 const escapeHtml = (value: unknown) => {
   const entities: Record<string, string> = {
@@ -654,8 +704,37 @@ Deno.serve(async (req) => {
   });
 
   try {
-    const body = await req.json();
-    const action = clean(body?.action, 40);
+    const rawBody = await req.text();
+    const malformedRespond = /"action"\s*:\s*"respond"/i.test(rawBody.slice(0, 8192));
+    if (malformedRespond && rawBody.length > 16384) {
+      return await recordMalformedRespondAttempt(db, req, 413);
+    }
+
+    let body: any;
+    try {
+      body = JSON.parse(rawBody);
+    } catch {
+      if (malformedRespond) {
+        return await recordMalformedRespondAttempt(db, req, 400);
+      }
+      throw new Error("Invalid JSON body");
+    }
+
+    if (
+      (body === null || typeof body !== "object" || Array.isArray(body)) &&
+      malformedRespond
+    ) {
+      return await recordMalformedRespondAttempt(db, req, 400);
+    }
+
+    const isObjectBody = body !== null && typeof body === "object" && !Array.isArray(body);
+    let action = clean(body?.action, 40);
+    const respondLikeShape = isObjectBody && (
+      (body.action === undefined && "id" in body && "email" in body && "response" in body) ||
+      (body.action !== undefined && typeof body.action !== "string" &&
+        ("id" in body || "email" in body || "response" in body))
+    );
+    if (action !== "respond" && respondLikeShape) action = "respond";
 
     if (action === "get_draft_site") {
       const owner = await requireOwner(req, db);
@@ -1056,108 +1135,221 @@ Deno.serve(async (req) => {
     }
 
     if (action === "respond") {
-      const id = clean(body?.id, 40).toUpperCase();
-      const email = clean(body?.email, 254).toLowerCase();
-      const response = clean(body?.response, 20);
-      const note = clean(body?.text, 1000);
+      const rawId = body?.id;
+      const rawEmail = body?.email;
+      const rawResponse = body?.response;
+      const rawNote = body?.text;
+      const id = typeof rawId === "string" && rawId.length <= 40
+        ? clean(rawId, 40).toUpperCase()
+        : "";
+      const email = typeof rawEmail === "string" && rawEmail.length <= 254
+        ? clean(rawEmail, 254).toLowerCase()
+        : "";
+      const response = typeof rawResponse === "string" && rawResponse.length <= 20
+        ? clean(rawResponse, 20)
+        : "";
+      const noteValid = rawNote == null ||
+        (typeof rawNote === "string" && rawNote.length <= 1000);
+      const note = typeof rawNote === "string" ? clean(rawNote, 1000) : "";
+      const ipAddress = getTrustedClientIp(req);
+      if (!ipAddress) {
+        return json({ error: "Could not verify the client IP address." }, 503);
+      }
 
-      // [CHANGED] Two independent 5-attempt / 15-minute buckets:
-      // one keyed by Request ID (across IPs), one keyed by IP (across orders).
-      // These one-time decision attempts intentionally remain unsuccessful in
-      // track_attempts so every attempt, including a valid response, is counted.
-      const forwardedFor = req.headers.get("x-forwarded-for") || "";
-      const ipAddress = clean(
-        req.headers.get("cf-connecting-ip") ||
-        req.headers.get("x-real-ip") ||
-        forwardedFor.split(",")[0] ||
-        "unknown",
-        100,
-      );
       const rateLimitId = id || "RESPOND-MISSING-ID";
-      const requestBucketHash = await sha256("respond-request-id|" + rateLimitId);
-      const requestBucketEmailHash = await sha256("respond-request-id");
       const ipHash = await sha256("respond-ip|" + ipAddress);
-      const ipBucketEmailHash = await sha256("respond-ip");
-      const [requestRate, ipRate] = await Promise.all([
-        db.rpc("record_track_attempt", {
-          p_ip_hash: requestBucketHash,
-          p_email_hash: requestBucketEmailHash,
+      const pairIpHash = await sha256("respond-pair-ip|" + ipAddress);
+      const attemptIds: string[] = [];
+      let retainAsFailure = false;
+      let identityLookupStarted = false;
+      let identityVerified = false;
+
+      try {
+        const rateResults: any[] = [];
+        const pairRate = await db.rpc("record_respond_attempt", {
+          p_bucket: "pair",
+          p_ip_hash: pairIpHash,
           p_request_id: rateLimitId,
-        }),
-        db.rpc("record_track_attempt", {
-          p_ip_hash: ipHash,
-          p_email_hash: ipBucketEmailHash,
-          p_request_id: "RESPOND-IP",
-        }),
-      ]);
-      if (requestRate.error || !requestRate.data || ipRate.error || !ipRate.data) {
-        console.error("proposal response rate-limit check failed", {
-          requestRate: requestRate.error,
-          ipRate: ipRate.error,
+          p_max_failures: 5,
         });
-        return json({ error: "Could not verify the response rate limit. Please try again later." }, 503);
-      }
-      if (requestRate.data.allowed !== true || ipRate.data.allowed !== true) {
-        return json({ error: "Terlalu banyak percobaan. Coba lagi dalam 15 menit." }, 429);
-      }
+        rateResults.push(pairRate);
+        if (pairRate.data?.attempt_id) attemptIds.push(pairRate.data.attempt_id);
 
-      // [CHANGED] Count malformed decisions too; requests without an ID share
-      // a bounded sentinel bucket while the IP bucket still applies.
-      if (!id || !email || !["Accepted", "Declined"].includes(response)) {
-        return json({ error: "Invalid proposal response." }, 400);
-      }
+        const ipRate = await db.rpc("record_respond_attempt", {
+          p_bucket: "ip",
+          p_ip_hash: ipHash,
+          p_request_id: "RESPOND-IP",
+          p_max_failures: 30,
+        });
+        rateResults.push(ipRate);
+        if (ipRate.data?.attempt_id) attemptIds.push(ipRate.data.attempt_id);
 
-      // [CHANGED] Keep the Request ID + matching email check before any decision.
-      const { data: track, error: trackError } = await db.from("order_tracks")
-        .select("id,emailHash,proposal,status")
-        .eq("id", id).maybeSingle();
-      if (trackError) {
-        console.error("proposal response identity lookup failed", trackError);
-        return json({ error: "Could not verify this commission request." }, 503);
-      }
-      const suppliedHash = await sha256(email + "|" + id);
-      if (!track || track.emailHash !== suppliedHash) {
-        return json({ error: "No order matches that Request ID and email." }, 404);
-      }
-      if (!track.proposal) {
-        return json({ error: "A proposal is not available for this order yet." }, 409);
-      }
+        const idRate = await db.rpc("record_respond_attempt", {
+          p_bucket: "id",
+          // SQL ignores this per-request IP for the ID-only scope.
+          p_ip_hash: ipHash,
+          p_request_id: rateLimitId,
+          p_max_failures: 25,
+        });
+        rateResults.push(idRate);
+        if (idRate.data?.attempt_id) attemptIds.push(idRate.data.attempt_id);
 
-      // [CHANGED] The database RPC performs a conditional compare-and-set and
-      // synchronizes all commission tables in one PostgreSQL transaction.
-      const { data: result, error } = await db.rpc("respond_commission_proposal", {
-        p_commission_id: id,
-        p_response: response,
-        p_note: note,
-      });
-      if (error || !result) {
-        console.error("atomic client proposal response failed", error);
-        return json({ error: "Could not save your proposal response. Please try again." }, 500);
-      }
-      if (result.ok !== true) {
-        if (result.code === "ALREADY_RESPONDED") {
-          return json({ error: "Proposal ini sudah direspons." }, 409);
+        if (rateResults.some((result) => result.error || !result.data)) {
+          retainAsFailure = false;
+          console.error("proposal response rate-limit check failed", {
+            pair: pairRate.error,
+            ip: ipRate.error,
+            id: idRate.error,
+          });
+          return json({
+            error: "Could not verify the response rate limit. Please try again later.",
+          }, 503);
         }
-        if (result.code === "NO_PROPOSAL") {
-          return json({ error: "A proposal is not available for this order yet." }, 409);
-        }
-        if (result.code === "NOT_PENDING") {
-          return json({ error: "Proposal ini sudah tidak dapat direspons." }, 409);
-        }
-        if (result.code === "NOT_FOUND") {
-          return json({ error: "No order matches that Request ID and email." }, 404);
-        }
-        console.error("unexpected atomic proposal response result", result);
-        return json({ error: "Could not save your proposal response." }, 500);
-      }
 
-      const updated = result.track;
-      if (!updated?.id) {
-        console.error("atomic proposal response returned no tracking record", result);
-        return json({ error: "Could not save your proposal response." }, 500);
+        retainAsFailure = true;
+        const denied = rateResults.filter(
+          (result) => result.data.allowed !== true,
+        );
+
+        if (denied.length) {
+          // 429 is not an authentication failure; release provisional attempts.
+          retainAsFailure = false;
+          const retryAfter = Math.max(
+            1,
+            ...denied.map(
+              (result) => Number(result.data.retry_after_seconds) || 1,
+            ),
+          );
+          return json(
+            {
+              error: "Terlalu banyak percobaan. Coba lagi dalam 15 menit.",
+              retryAfter,
+            },
+            429,
+            { "Retry-After": String(retryAfter) },
+          );
+        }
+
+        if (
+          !id ||
+          !email ||
+          !["Accepted", "Declined"].includes(response) ||
+          !noteValid
+        ) {
+          return json({ error: "Invalid proposal response." }, 400);
+        }
+
+        identityLookupStarted = true;
+        const { data: track, error: trackError } = await db
+          .from("order_tracks")
+          .select("id,emailHash,proposal,status")
+          .eq("id", id)
+          .maybeSingle();
+
+        if (trackError) {
+          retainAsFailure = false;
+          console.error("proposal response identity lookup failed", trackError);
+          return json({
+            error: "Could not verify this commission request.",
+          }, 503);
+        }
+
+        const suppliedHash = await sha256(email + "|" + id);
+        if (!track || track.emailHash !== suppliedHash) {
+          return json({
+            error: "No order matches that Request ID and email.",
+          }, 404);
+        }
+
+        identityVerified = true;
+        retainAsFailure = false;
+
+        if (!track.proposal) {
+          return json({
+            error: "A proposal is not available for this order yet.",
+          }, 409);
+        }
+
+        const { data: result, error } = await db.rpc(
+          "respond_commission_proposal",
+          {
+            p_commission_id: id,
+            p_response: response,
+            p_note: note,
+          },
+        );
+
+        if (error || !result) {
+          console.error("atomic client proposal response failed", error);
+          return json({
+            error: "Could not save your proposal response. Please try again.",
+          }, 500);
+        }
+
+        if (result.ok !== true) {
+          if (result.code === "ALREADY_RESPONDED") {
+            return json({
+              error: "Proposal ini sudah direspons dengan keputusan berbeda.",
+            }, 409);
+          }
+          if (result.code === "NO_PROPOSAL") {
+            return json({
+              error: "A proposal is not available for this order yet.",
+            }, 409);
+          }
+          if (result.code === "NOT_PENDING") {
+            return json({
+              error: "Proposal ini sudah tidak dapat direspons.",
+            }, 409);
+          }
+          if (result.code === "NOT_FOUND") {
+            return json({
+              error: "No order matches that Request ID and email.",
+            }, 404);
+          }
+
+          console.error("unexpected atomic proposal response result", result);
+          return json({
+            error: "Could not save your proposal response.",
+          }, 500);
+        }
+
+        const updated = result.track;
+        if (!updated?.id) {
+          console.error("atomic proposal response returned no tracking record", result);
+          return json({
+            error: "Could not save your proposal response.",
+          }, 500);
+        }
+
+        const { emailHash: _privateHash, ...publicTrack } = updated;
+        return json({
+          track: publicTrack,
+          ...(result.idempotent === true ? { alreadyResponded: true } : {}),
+        });
+      } catch (error) {
+        if (identityLookupStarted && !identityVerified) {
+          retainAsFailure = false;
+        }
+        console.error("client proposal response failed unexpectedly", error);
+        return json({
+          error: "Could not save your proposal response. Please try again.",
+        }, 500);
+      } finally {
+        if (!retainAsFailure && attemptIds.length) {
+          try {
+            const { error } = await db.rpc(
+              "mark_respond_attempts_non_failure",
+              { p_attempt_ids: attemptIds },
+            );
+            if (error) {
+              console.error("could not release non-failure Respond attempts", error);
+            }
+          } catch (error) {
+            console.error("could not release non-failure Respond attempts", error);
+          }
+        }
       }
-      const { emailHash: _privateHash, ...publicTrack } = updated;
-      return json({ track: publicTrack });
     }
 
     if (action === "upload") {
