@@ -19,7 +19,7 @@
     if (event.key === storageKey && valid(event.newValue)) root.setAttribute("data-theme", event.newValue);
   });
 })();
-</script><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}
+</script><style>:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}:root[data-theme="light"]{color-scheme:light}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:var(--bg,#fff);color:var(--ink,#000)}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}
 /* Creator visual editing + shared About image */
 .about-profile-card{position:relative;isolation:isolate;overflow:hidden;display:flex;flex-direction:column;min-height:0;padding:0!important;border:1px solid rgba(255,255,255,.88)!important;background:linear-gradient(145deg,#FFFFFF 0%,#F3FCFE 68%,#FFF9E7 100%);box-shadow:0 16px 36px -22px rgba(91,157,177,.42)}
 .about-profile-card__image{position:relative;width:100%;height:auto;aspect-ratio:4/5;max-height:460px;object-fit:cover;object-position:center 28%;display:block;z-index:0;mask-image:linear-gradient(to bottom,#000 76%,transparent 100%)}
@@ -54,7 +54,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@400;600;700;800&display=swap">
 <style id="app-css">
 /* Layout concept: fixed pastel sidebar, card-grid dashboard in the middle, original mascot peeking up from behind the dashboard on the right. Creator mode adds a peach management layer on the same visual identity. */
-:root{
+:root[data-theme="light"]{
   --bg:#FFFFFF; --card:#FFFFFF; --primary:#C8EEF7; --powder:#EAF9FD;
   --peach:#FFE485; --gold:#FFD14C; --cyan:#9BE7FA; --ink:#2F4F5E; --muted:#4F6F7E;
   --line:rgba(47,79,94,.12); --shadow:0 10px 30px -12px rgba(155,231,250,.38);
@@ -93,12 +93,12 @@ a{color:inherit}
 :focus-visible{outline:3px solid var(--cyan);outline-offset:2px;border-radius:12px}
 svg.ic{width:1.25em;height:1.25em;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
 
-:root[data-theme="dark"] body::before,:root[data-theme="dark"] body::before{background:radial-gradient(ellipse at 12% 8%,var(--powder) 0%,var(--page-radial-mid) 28%,transparent 66%),linear-gradient(180deg,var(--bg) 0%,var(--page-gradient-mid) 54%,var(--page-gradient-end) 100%)}
-:root[data-theme="dark"] .step .n,:root[data-theme="dark"] .step .n{background:rgba(242,203,107,.12);border:.5px solid rgba(242,203,107,.35);color:var(--peach)}
-:root[data-theme="dark"] .workflow-revision-toggle[aria-expanded="true"],:root[data-theme="dark"] .workflow-revision-toggle[aria-expanded="true"]{background:var(--cyan-tint);color:var(--cyan);border-color:rgba(169,198,245,.3)}
-:root[data-theme="dark"] .workflow-revision-toggle:focus-visible,:root[data-theme="dark"] .workflow-revision-toggle:focus-visible{outline-color:var(--cyan)}
-:root[data-theme="dark"] .workflow-revision-panel,:root[data-theme="dark"] .workflow-revision-panel{background:var(--card);color:var(--ink);border-top-color:var(--line)}
-:root[data-theme="dark"] .workflow-revision-item,:root[data-theme="dark"] .workflow-revision-item{background:var(--powder);border-color:var(--line)}
+:root[data-theme="dark"] body::before{background:radial-gradient(ellipse at 12% 8%,var(--powder) 0%,var(--page-radial-mid) 28%,transparent 66%),linear-gradient(180deg,var(--bg) 0%,var(--page-gradient-mid) 54%,var(--page-gradient-end) 100%)}
+:root[data-theme="dark"] .step .n{background:rgba(242,203,107,.12);border:.5px solid rgba(242,203,107,.35);color:var(--peach)}
+:root[data-theme="dark"] .workflow-revision-toggle[aria-expanded="true"]{background:var(--cyan-tint);color:var(--cyan);border-color:rgba(169,198,245,.3)}
+:root[data-theme="dark"] .workflow-revision-toggle:focus-visible{outline-color:var(--cyan)}
+:root[data-theme="dark"] .workflow-revision-panel{background:var(--card);color:var(--ink);border-top-color:var(--line)}
+:root[data-theme="dark"] .workflow-revision-item{background:var(--powder);border-color:var(--line)}
 /* ---- Pekora-inspired layout ---- */
 .shell{min-height:100vh;display:flex;padding-left:max(0px,env(safe-area-inset-left,0px));padding-right:max(0px,env(safe-area-inset-right,0px))}
 .side{position:fixed;inset:0 auto 0 0;width:220px;background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column;gap:6px;padding:28px 14px 20px;padding-left:max(14px,env(safe-area-inset-left,0px));z-index:30;overflow-y:auto}
@@ -1254,7 +1254,7 @@ html.ui-motion-ready .ui-motion-reveal.ui-motion-visible {
 
 
 /* Dark contrast correction — preserve the original light theme values. */
-:root{
+:root[data-theme="light"]{
   --page-gradient-mid:#fbfeff;
   --page-gradient-end:#f4fcff;
   --page-radial-mid:rgba(234,249,253,.58);
@@ -6895,7 +6895,7 @@ html.is-android .home-dashboard>.home-intro-card:has(.mk-hero-content)::before{
 </style>
 </body></html>
 /* Thin hero card outline: white in light theme, black in dark theme. */
-:root{--hero-card-outline:#FFFFFF}
+:root[data-theme="light"]{--hero-card-outline:#FFFFFF}
 :root[data-theme="dark"]{--hero-card-outline:#000000}
 
 .home-intro-card:has(.home-intro-text),
