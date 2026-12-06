@@ -4526,7 +4526,6 @@ function setEmailCfgLocal(cfg) { try { localStorage.setItem(EMAIL_CFG_KEY, JSON.
 function EmailPanel() {
   const defaultCfg = { fromName: "Malkiaa Studio" };
   const [cfg, setCfg] = useState(() => ({ ...defaultCfg, ...(getEmailCfg() || {}) }));
-  const [savedCloudCfg, setSavedCloudCfg] = useState({});
   const [msg, setMsg] = useState({ text: "", ok: false });
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -4544,7 +4543,6 @@ function EmailPanel() {
         if (active && data?.value) {
           const next = { ...defaultCfg, ...data.value };
           setCfg(next);
-          setSavedCloudCfg(data.value || {});
           setEmailCfgLocal(next);
         }
       } catch (error) {
@@ -4573,8 +4571,7 @@ function EmailPanel() {
         },
       }, { onConflict: "key" });
       if (error) throw new Error(error.message);
-      const nextCfg = { ...savedCloudCfg, fromName: cfg.fromName.trim() || "Malkiaa Studio", replyTo: (cfg.replyTo || "").trim() };
-      setSavedCloudCfg(nextCfg);
+      const nextCfg = { ...existingValue, fromName: cfg.fromName.trim() || "Malkiaa Studio", replyTo: (cfg.replyTo || "").trim() };
       setEmailCfgLocal({ ...cfg, ...nextCfg });
       setMsg({ text: "Email settings saved to Supabase.", ok: true });
     } catch (error) {
