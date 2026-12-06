@@ -1570,6 +1570,18 @@ html.is-android .home-dashboard > .home-intro-card::before {
   .commission-board-page .schedule-day-markers i{height:3px;min-width:2px}
   .commission-board-page .schedule-day-markers small{font-size:8px}
 }
+/* Workflow and Work Schedule navigation / accessible revision accordion */
+.quick{scrollbar-width:thin;overscroll-behavior-x:contain}.quick-tab{flex:0 0 auto;min-height:40px}
+.stage{min-width:0;flex:1 1 calc(50% - 8px);border:1px solid var(--line);border-radius:16px!important;overflow:hidden;gap:0}
+.stage:nth-child(even){background:var(--powder)}.stage:not(:last-child){border-right:1px solid var(--line)}
+.stage-toggle{width:100%;min-height:48px;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;border:0;background:transparent;color:var(--ink);font:800 1rem var(--font-body);text-align:left;cursor:pointer}
+.stage-toggle:focus-visible{outline:3px solid var(--cyan);outline-offset:-3px;border-radius:12px}.stage-toggle>span:first-child{min-width:0;overflow-wrap:anywhere}
+.stage-chevron{flex:none;font-size:1.35rem;line-height:1;color:var(--ink)}.stage-panel[hidden]{display:none}.stage-panel p{padding:0 14px 14px;line-height:1.55;color:var(--ink)}
+@media(max-width:767px){.quick{display:flex!important;order:2;width:100%;max-width:100%;min-width:0;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;gap:4px;padding:2px 0 7px;scrollbar-width:thin}.workflow-page .stages{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;overflow:visible}.workflow-page .stage,.workflow-page .stage:first-child,.workflow-page .stage:last-child{width:100%;min-width:0;padding:0;border:1px solid var(--line)!important;border-radius:14px!important}.workflow-page .stage-toggle{min-height:52px;padding:11px}.workflow-page .stage-panel p{padding:0 11px 12px}}
+@media(max-width:420px){.workflow-page .stages{grid-template-columns:minmax(0,1fr)}}
+@media(min-width:768px) and (max-width:1199px){.workflow-page .stages{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.workflow-page .stage{border:1px solid var(--line)!important;border-radius:16px!important}}
+@media(min-width:1200px){.workflow-page .stages{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.workflow-page .stage{border:1px solid var(--line)!important;border-radius:16px!important}}
+@media(prefers-reduced-motion:reduce){.stage-panel{transition:none!important}}
 </style>
 
 <div id="root"></div>
@@ -2018,8 +2030,8 @@ function buildDoc(site) {
   const json = JSON.stringify(site).replace(/</g, "\\u003c");
   const S = "<" + "script", E = "<" + "/script>";
   const lib = (u) => S + ' src="' + u + '">' + E;
-  return SKEL_PRE + HEAD_STATIC + '<style id="app-css">' + css + ".crop-modal-backdrop{position:fixed;inset:0;z-index:99999;background:rgba(13,20,29,.78);display:grid;place-items:center;padding:18px;overflow:auto}.crop-modal{width:min(560px,100%);max-height:min(92vh,900px);overflow:auto;background:var(--card,#fff);color:var(--ink);border:1px solid var(--line);border-radius:22px;padding:20px;box-shadow:0 24px 80px rgba(0,0,0,.32)}.crop-modal-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:16px}.crop-modal-head h3{margin:0 0 4px}.crop-modal-head p{margin:0;font-size:.88rem}.crop-preview{position:relative;width:100%;max-height:48vh;background:#17202b;border-radius:14px;overflow:hidden;display:grid;place-items:center}.crop-preview img{width:100%;height:100%;object-fit:cover;transition:transform .12s;transform-origin:center}.crop-guide{position:absolute;inset:8%;border:1px solid rgba(255,255,255,.85);box-shadow:0 0 0 999px rgba(0,0,0,.16);pointer-events:none;border-radius:2px}.crop-controls{display:grid;gap:12px;margin-top:16px}.crop-controls label{display:grid;gap:6px;font-size:.88rem;font-weight:600}.crop-controls label span{font-weight:400}.crop-controls input[type=range]{width:100%;accent-color:var(--primary)}.crop-modal-actions{justify-content:flex-end;margin-top:18px}@media(max-width:600px){.crop-modal{padding:14px;border-radius:17px}.crop-preview{max-height:40vh}}"
-  "</style>" +
+  return SKEL_PRE + HEAD_STATIC + '<style id="app-css">' + css + ".crop-modal-backdrop{position:fixed;inset:0;z-index:99999;background:rgba(13,20,29,.78);display:grid;place-items:center;padding:18px;overflow:auto}.crop-modal{width:min(560px,100%);max-height:min(92vh,900px);overflow:auto;background:var(--card,#fff);color:var(--ink);border:1px solid var(--line);border-radius:22px;padding:20px;box-shadow:0 24px 80px rgba(0,0,0,.32)}.crop-modal-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:16px}.crop-modal-head h3{margin:0 0 4px}.crop-modal-head p{margin:0;font-size:.88rem}.crop-preview{position:relative;width:100%;max-height:48vh;background:#17202b;border-radius:14px;overflow:hidden;display:grid;place-items:center}.crop-preview img{width:100%;height:100%;object-fit:cover;transition:transform .12s;transform-origin:center}.crop-guide{position:absolute;inset:8%;border:1px solid rgba(255,255,255,.85);box-shadow:0 0 0 999px rgba(0,0,0,.16);pointer-events:none;border-radius:2px}.crop-controls{display:grid;gap:12px;margin-top:16px}.crop-controls label{display:grid;gap:6px;font-size:.88rem;font-weight:600}.crop-controls label span{font-weight:400}.crop-controls input[type=range]{width:100%;accent-color:var(--primary)}.crop-modal-actions{justify-content:flex-end;margin-top:18px}@media(max-width:600px){.crop-modal{padding:14px;border-radius:17px}.crop-preview{max-height:40vh}}" +
+    "</style>" +
     '<div id="root"></div>' +
     lib("https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js") +
     lib("https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js") +
@@ -2141,7 +2153,7 @@ const PAGES = [
   { id: "services", label: "Commission Services", icon: "sparkles" },
   { id: "adoptables", label: "Adoptables", icon: "shapes" },
   { id: "track", label: "Track Order", icon: "check" },
-  { id: "board", label: "Commission Board", icon: "flow" },
+  { id: "board", label: "Work Schedule", icon: "calendar" },
   { id: "workflow", label: "How to Order", icon: "flow" },
   { id: "terms", label: "Terms of Service", icon: "file" },
   { id: "contact", label: "Contact", icon: "mail" },
@@ -2161,6 +2173,7 @@ const ICONS = {
   sparkles: <><path d="m12 3 1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 3v4M17 5h4"/></>,
   file: <><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></>,
   flow: <><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.5 6H15a3 3 0 0 1 0 6H9a3 3 0 0 0 0 6h6.5"/></>,
+  calendar: <><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M8 14h2M14 14h2M8 17h2"/></>,
   mail: <><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m3 7 9 6 9-6"/></>,
   search: <><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></>,
   menu: <><path d="M4 7h16M4 12h16M4 17h16"/></>,
@@ -2651,14 +2664,14 @@ function AvatarTrigger({ go, openGate, size }) {
     </div>
   );
 }
-function NavList({ route, go, onPick, creatorOn }) {
+function NavList({ route, go, onPick, creatorOn, lang = "id" }) {
   const ownerHasPrivateAdoptables = creatorOn && Array.isArray(CONFIG.adoptables) && CONFIG.adoptables.some((item) => item && item.visible === false);
   const items = (creatorOn ? PAGES.concat([{ id: "creator", label: "Creator Dashboard", icon: "star" }]) : PAGES).filter((p) => !p.hidden && (p.id !== "adoptables" || hasPublicAdoptables() || ownerHasPrivateAdoptables));
   return (
     <nav className="nav" aria-label="Main">
       {items.map((p) => (
-        <button key={p.id} className={p.id === "creator" ? "creator-link" : ""} aria-current={route === p.id ? "page" : undefined} onClick={() => { go(p.id); onPick && onPick(); }} title={p.label}>
-          <Icon name={p.icon} /><span>{p.label}</span>
+        <button key={p.id} className={p.id === "creator" ? "creator-link" : ""} aria-current={route === p.id ? "page" : undefined} onClick={() => { go(p.id); onPick && onPick(); }} title={p.id === "board" && lang === "id" ? "Jadwal Kerja" : p.label} aria-label={p.id === "workflow" ? (lang === "id" ? "Alur Pengerjaan" : "Workflow") : p.id === "board" ? (lang === "id" ? "Jadwal Kerja" : "Work Schedule") : p.label}>
+          <Icon name={p.icon} /><span>{p.id === "board" && lang === "id" ? "Jadwal Kerja" : p.label}</span>
         </button>
       ))}
     </nav>
@@ -2684,20 +2697,20 @@ function DbIndicator() {
     </div>
   );
 }
-function Sidebar({ route, go, openGate, creatorOn }) {
+function Sidebar({ route, go, openGate, creatorOn, lang }) {
   return (
     <aside className="side">
       <div className="brand">
         <AvatarTrigger go={go} openGate={openGate} />
         <div><h1>{CONFIG.profile.name}</h1><p>{CONFIG.profile.title}</p></div>
       </div>
-      <NavList route={route} go={go} creatorOn={creatorOn} />
+      <NavList route={route} go={go} creatorOn={creatorOn} lang={lang} />
       <div className="side-cta"><Btn kind="peach" icon="pen" title="Commission me" onClick={() => go("services")}><span className="cta-label">COMMISSION ME</span></Btn></div>
       <div className="side-foot"><StatusMini /><DbIndicator /><SocialRow /><button className="clink" onClick={openGate} aria-label={creatorOn ? "Creator dashboard" : "Creator login"} title={creatorOn ? "Creator dashboard" : "Creator login"}><span className="clink-full">{creatorOn ? "Creator dashboard" : "Creator login"}</span><span className="clink-short" aria-hidden="true">{creatorOn ? "Panel" : "Login"}</span></button></div>
     </aside>
   );
 }
-function MobileChrome({ route, go, openGate, creatorOn }) {
+function MobileChrome({ route, go, openGate, creatorOn, lang }) {
   const [open, setOpen] = useState(false);
   const quick = creatorOn ? ["home", "gallery", "services", "creator"] : ["home", "gallery", "services", "contact"];
   const all = PAGES.concat([{ id: "creator", label: "Creator", icon: "star" }]);
@@ -2714,7 +2727,7 @@ function MobileChrome({ route, go, openGate, creatorOn }) {
             <div style={{ display: "flex", gap: 10, alignItems: "center" }}><AvatarTrigger go={(id) => { setOpen(false); go(id); }} openGate={() => { setOpen(false); openGate(); }} size={44} /><div><b style={{ fontFamily: "var(--font-display)", fontSize: "1.3rem" }}>{CONFIG.profile.name}</b><div className="muted" style={{ fontSize: ".8rem" }}>{CONFIG.profile.title}</div></div></div>
             <button className="iconbtn" onClick={() => setOpen(false)} aria-label="Close menu"><Icon name="x" /></button>
           </div>
-          <NavList route={route} go={go} onPick={() => setOpen(false)} creatorOn={creatorOn} />
+          <NavList route={route} go={go} onPick={() => setOpen(false)} creatorOn={creatorOn} lang={lang} />
           <StatusMini />
           <SocialRow />
         </div>
@@ -2730,7 +2743,7 @@ function MobileChrome({ route, go, openGate, creatorOn }) {
 }
 function TopBar({ route, go, query, setQuery, lang, setLang, resultCount = 0 }) {
   const onChange = (v) => { setQuery(v); if (v.trim() && route !== "gallery") go("gallery"); };
-  const tabs = [["gallery", "Gallery"], ["commission", "Prices"], ["terms", "Terms"], ["workflow", "Workflow"], ["contact", "Contact"]];
+  const tabs = [["gallery",lang==="id"?"Galeri":"Gallery"],["commission",lang==="id"?"Harga":"Prices"],["terms",lang==="id"?"Ketentuan":"Terms"],["workflow",lang==="id"?"Alur Pengerjaan":"Workflow"],["board",lang==="id"?"Jadwal Kerja":"Work Schedule"],["contact",lang==="id"?"Kontak":"Contact"]];
   return (
     <div className="top">
       <div className="search" role="search">
@@ -2744,7 +2757,7 @@ function TopBar({ route, go, query, setQuery, lang, setLang, resultCount = 0 }) 
       </div>
       <nav className="quick" aria-label="Quick navigation">
         {tabs.map(([id, l]) => (
-          <button key={id} className="quick-tab" aria-pressed={route === id} onClick={() => go(id)}>{l}</button>
+          <button key={id} type="button" className="quick-tab" aria-pressed={route === id} aria-label={l} title={l} onClick={() => go(id)}>{l}</button>
         ))}
       </nav>
       {route !== "creator" && <div role="group" aria-label="Site language" style={{ display: "flex", gap: 4, flex: "0 0 auto", marginLeft: 8 }}>
@@ -3250,37 +3263,25 @@ function Terms({ lang, setLang, go }) {
   );
 }
 
-function Workflow({ go, lang }) {
-  const w = CONFIG.workflow;
-  return (
-    <div className="page workflow-page">
-      <PageHead crumb="WORKFLOW" title="Workflow">{T("workflow_sub")}</PageHead>
-      <div className="steps">
-        {w.steps.map((s, i) => (
-          <article key={i} className="card step lift">
-            <span className="n">{i + 1}</span>
-            <h3>{i18nText(s, "title", lang, s.title)}</h3>
-            {s.body && <p className="muted" style={{ whiteSpace: "pre-line" }}>{i18nText(s, "body", lang, s.body)}</p>}
-          </article>
-        ))}
-      </div>
-      <section className="card" style={{ marginTop: 22 }}>
-        <h2>Revision process</h2>
-        <p className="muted">Feedback is welcome at each stage below.</p>
-        <div className="stages">
-          {w.stages.map((s, i) => (
-            <div key={i} className="stage">
-              <b style={{ fontFamily: "var(--font-display)", fontSize: "1.05rem" }}>{i18nText(s, "title", lang, s.title)}</b>
-              {s.body && <span className="muted" style={{ whiteSpace: "pre-line" }}>{i18nText(s, "body", lang, s.body)}</span>}
-            </div>
-          ))}
-        </div>
-        {i18nText(w, "revisionNote", lang, w.revisionNote) && <p style={{ marginTop: 14, whiteSpace: "pre-line" }}>{i18nText(w, "revisionNote", lang, w.revisionNote)}</p>}
-        {i18nText(w, "notes", lang, w.notes) && <p className="muted" style={{ marginTop: 10, whiteSpace: "pre-line" }}>{i18nText(w, "notes", lang, w.notes)}</p>}
-      </section>
-      <div style={{ marginTop: 22 }} className="btns"><Btn onClick={() => go("terms")} kind="ghost">Read the terms</Btn><Btn onClick={() => go("services")}>Start a request</Btn></div>
-    </div>
-  );
+const REVISION_STAGE_DRAFTS=[{id:"Penyesuaian komposisi, pose, dan ekspresi karakter.",en:"Adjustments to composition, pose, and character expression."},{id:"Penyesuaian ketebalan garis dan detail ilustrasi.",en:"Adjustments to line weight and illustration details."},{id:"Penyesuaian palet warna dan penerapan warna dasar.",en:"Adjustments to the color palette and base colors."},{id:"Penyesuaian kecil pada hasil akhir ilustrasi.",en:"Minor adjustments to the finished illustration."}];
+const WORKFLOW_STEP_TITLES={"Submit Your Request":"Kirim Permintaan","Wait for Approval":"Tunggu Persetujuan","Secure Payment":"Lakukan Pembayaran","Progress & Feedback":"Progres & Masukan","Final Delivery":"Pengiriman Hasil Akhir","Sketch Stage":"Tahap Sketsa","Lineart Stage":"Tahap Lineart","Base Color Stage":"Tahap Warna Dasar","Finished Art":"Hasil Akhir"};
+function workflowLocalized(item,key,lang,fallback){const value=i18nText(item,key,lang,fallback);if(lang!=="id"||typeof value!=="string")return value;return WORKFLOW_STEP_TITLES[value]||translatePublicText(value,lang);}
+function Workflow({go,lang}){
+ const w=CONFIG.workflow||{},[openStage,setOpenStage]=useState(null),stages=Array.isArray(w.stages)?w.stages:[];
+ return <div className="page workflow-page">
+  <PageHead crumb={lang==="id"?"ALUR PENGERJAAN":"WORKFLOW"} title={lang==="id"?"Alur Pengerjaan":"Workflow"}>{translatePublicText(T("workflow_sub"),lang)}</PageHead>
+  <div className="steps">{(Array.isArray(w.steps)?w.steps:[]).map((s,i)=><article key={s.id||i} className="card step lift"><span className="n">{i+1}</span><h3>{workflowLocalized(s,"title",lang,s.title)}</h3>{s.body&&<p className="muted" style={{whiteSpace:"pre-line"}}>{workflowLocalized(s,"body",lang,s.body)}</p>}</article>)}</div>
+  <section className="card workflow-revision" style={{marginTop:22}}>
+   <h2>{translatePublicText("Revision process",lang)}</h2><p className="muted">{translatePublicText("Feedback is welcome at each stage below.",lang)}</p>
+   <div className="stages">{stages.map((s,i)=>{const isOpen=openStage===i,title=workflowLocalized(s,"title",lang,s.title),savedBody=i18nText(s,"body",lang,s.body),body=savedBody||REVISION_STAGE_DRAFTS[i]?.[lang]||"",panelId="revision-stage-panel-"+i;return <article key={s.id||i} className={"stage"+(isOpen?" is-open":"")}>
+    <button type="button" className="stage-toggle" aria-expanded={isOpen} aria-controls={panelId} onClick={()=>setOpenStage(isOpen?null:i)}><span>{title}</span><span className="stage-chevron" aria-hidden="true">{isOpen?"−":"+"}</span></button>
+    <div id={panelId} className="stage-panel" hidden={!isOpen}>{isOpen&&<p className="muted" style={{whiteSpace:"pre-line"}}>{body}</p>}</div>
+   </article>;})}</div>
+   {i18nText(w,"revisionNote",lang,w.revisionNote)&&<p style={{marginTop:14,whiteSpace:"pre-line"}}>{workflowLocalized(w,"revisionNote",lang,w.revisionNote)}</p>}
+   {i18nText(w,"notes",lang,w.notes)&&<p className="muted" style={{marginTop:10,whiteSpace:"pre-line"}}>{workflowLocalized(w,"notes",lang,w.notes)}</p>}
+  </section>
+  <div style={{marginTop:22}} className="btns"><Btn onClick={()=>go("terms")} kind="ghost">{translatePublicText("Read the terms",lang)}</Btn><Btn onClick={()=>go("services")}>{translatePublicText("Start a request",lang)}</Btn></div>
+ </div>;
 }
 
 function Contact() {
@@ -5442,12 +5443,9 @@ function CommissionBoard({lang="id"}) {
     </article>;
   };
   return <div className="page commission-board-page">
-    <PageHead crumb={lang==="id"?"KOMISI PUBLIK":"PUBLIC COMMISSIONS"} title={lang==="id"?"Jadwal Pengerjaan":"Work Schedule"}>{lang==="id"?"Kalender jadwal komisi berdasarkan bulan yang dipilih.":"Commission schedule calendar for the selected month."}</PageHead>
+    <PageHead crumb={lang==="id"?"JADWAL KERJA":"WORK SCHEDULE"} title={lang==="id"?"Jadwal Kerja":"Work Schedule"}>{lang==="id"?"Kalender jadwal komisi berdasarkan bulan yang dipilih.":"Commission schedule calendar for the selected month."}</PageHead>
     {msg&&<div className="note bad" role="alert">{msg}</div>}
     <section className="schedule-section">
-      <header className="schedule-heading">
-        <div><h2>{lang==="id"?"Jadwal Pengerjaan":"Work Schedule"}</h2><p>{lang==="id"?"Kalender jadwal komisi berdasarkan bulan yang dipilih.":"Commission schedule calendar for the selected month."}</p></div>
-      </header>
       <div className="schedule-controls" aria-label={lang==="id"?"Pilih bulan dan tahun":"Choose month and year"}>
         <label><span>{lang==="id"?"BULAN":"MONTH"}</span><select value={String(monthIndex)} onChange={e=>setMonth(new Date(year,Number(e.target.value),1))}>{monthOptions.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select></label>
         <label><span>{lang==="id"?"TAHUN":"YEAR"}</span><select value={String(year)} onChange={e=>setMonth(new Date(Number(e.target.value),monthIndex,1))}>{yearOptions.map(y=><option key={y} value={String(y)}>{y}</option>)}</select></label>
@@ -6196,8 +6194,8 @@ function App() {
   return (
     <CreatorCtx.Provider value={{ creatorOn, site, upd, saved, dirty, saving, save, savePart, discard, exit, msg, lang, editing: creatorOn && editing, setEditing }}>
       <div className="shell">
-        <Sidebar route={view} go={go} openGate={openGate} creatorOn={creatorOn} />
-        <MobileChrome route={view} go={go} openGate={openGate} creatorOn={creatorOn} />
+        <Sidebar route={view} go={go} openGate={openGate} creatorOn={creatorOn} lang={lang} />
+        <MobileChrome route={view} go={go} openGate={openGate} creatorOn={creatorOn} lang={lang} />
         <main className="main">
           <TopBar route={view} go={go} query={query} setQuery={(v) => { setQuery(v); if (v) setCat("all"); }} lang={lang} setLang={setLang} resultCount={searchResultCount} />
           {creatorOn && view!=="creator" && <div className="creator-bar-wrap"><CreatorBar go={go} /></div>}
