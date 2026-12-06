@@ -43,6 +43,7 @@ const allowedTypes = new Set([
 type EmailConfig = {
   fromName?: string;
   creatorEmail?: string;
+  replyTo?: string;
   sendClient?: boolean;
   sendArtist?: boolean;
 };
@@ -342,7 +343,7 @@ const COMMISSION_TRACK_URL = "https://maackia-studio.vercel.app/#track";
 const COMMISSION_SITE_DOMAIN = "maackia-studio.vercel.app";
 
 function commissionHeaderText(value: unknown, max = 240) {
-  return clean(value, max).replace(/[\\r\\n]+/g, " ").replace(/\\s{2,}/g, " ").trim();
+  return clean(value, max).replace(/[\r\n]+/g, " ").replace(/\s{2,}/g, " ").trim();
 }
 
 function commissionDetailRows(form: any) {
@@ -411,7 +412,7 @@ function commissionEmailPrice(order: any) {
 
 function commissionReplyTo(config: EmailConfig) {
   const value = commissionHeaderText(config?.replyTo, 254).toLowerCase();
-  return /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(value) ? value : "";
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) ? value : "";
 }
 
 function commissionEmailText(order: any, clientName: string, replyTo = "") {
@@ -443,7 +444,7 @@ function commissionEmailText(order: any, clientName: string, replyTo = "") {
     "Malkiaa Studio",
     "You received this email because you submitted a commission request on " + COMMISSION_SITE_DOMAIN + ". If this was not you, you can ignore this email.",
     replyTo ? "Reply-To: " + replyTo : "Reply-To: Reply directly to this email to reach Malkiaa Studio.",
-  ].join("\\n");
+  ].join("\n");
 }
 
 function commissionEmailHtml(order: any, clientName: string, replyTo = "") {
