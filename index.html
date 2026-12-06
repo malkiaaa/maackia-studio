@@ -202,6 +202,7 @@ button.art:hover img{transform:scale(1.05)}
 @media(max-width:767px){.featured-section{grid-column:span 12}.home-work-grid{grid-template-columns:minmax(0,1fr);gap:14px}.home-review-editor{grid-template-columns:1fr}.home-review-editor textarea,.home-review-editor .wide{grid-column:auto}.latest-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.latest-grid .art{aspect-ratio:1/1;min-height:0}.featured-section .feat>.art{aspect-ratio:4/5;min-height:220px}}
 
 .svc-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.svc-row{display:contents}
 .service-gallery{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}.service-gallery-main{position:relative;overflow:hidden;border-radius:22px;background:var(--powder)}.service-gallery-track{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scroll-behavior:smooth;overscroll-behavior-x:contain;scrollbar-width:thin}.service-gallery-slide{flex:0 0 100%;min-width:0;aspect-ratio:16/10;scroll-snap-align:center;background:var(--powder)}.service-gallery-slide img{display:block;width:100%;height:100%;object-fit:contain}.service-gallery-nav{position:absolute;inset:0;display:flex;align-items:center;justify-content:space-between;padding:0 12px;pointer-events:none}.service-gallery-nav button{pointer-events:auto;width:42px;height:42px;border:0;border-radius:50%;background:rgba(255,255,255,.94);box-shadow:var(--shadow);cursor:pointer;font-size:1.2rem}.service-gallery-dots{display:flex;gap:7px;justify-content:center;flex-wrap:wrap}.service-gallery-dots button{width:9px;height:9px;border:0;border-radius:50%;background:var(--line);padding:0;cursor:pointer}.service-gallery-dots button[aria-current=true]{background:var(--ink);width:22px;border-radius:99px}.service-gallery-thumbs{display:flex;gap:8px;overflow-x:auto;padding:2px 0 6px}.service-gallery-thumbs button{width:72px;height:58px;flex:none;padding:0;border:2px solid transparent;border-radius:10px;overflow:hidden;background:var(--powder);cursor:pointer}.service-gallery-thumbs button[aria-pressed=true]{border-color:var(--ink)}.service-gallery-thumbs img{width:100%;height:100%;object-fit:cover}.service-gallery-empty{aspect-ratio:16/10;display:grid;place-items:center;color:var(--muted)}
 @media(max-width:767px){.service-gallery-slide{aspect-ratio:4/3}.service-gallery-thumbs button{width:62px;height:50px}}
 .svc{display:flex;flex-direction:column;gap:8px;text-align:left;background:var(--powder);border:0;border-radius:22px;padding:16px;cursor:pointer;transition:transform .2s,background .2s}
@@ -1142,12 +1143,70 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 
 /* Tablet home layout: keep the hero full-width until the desktop two-column composition has enough room. */
 @media (min-width:600px) and (max-width:1100px){
+  .home-dashboard,
+  html.is-android .home-dashboard{
+    display:grid !important;
+    grid-template-columns:repeat(12,minmax(0,1fr)) !important;
+    grid-auto-flow:row !important;
+    align-items:stretch;
+  }
   .home-dashboard > .home-intro-card{
     grid-column:1 / -1 !important;
+    grid-row:1;
+    width:100%;
+    min-width:0;
+    max-width:100%;
+    overflow:hidden !important;
+  }
+  .home-dashboard > .home-work-grid,
+  html.is-android .home-dashboard > .home-work-grid{
+    grid-column:1 / -1 !important;
+    grid-row:2;
+    display:grid !important;
+    grid-template-columns:repeat(2,minmax(0,1fr)) !important;
+    gap:16px;
+    min-width:0;
+  }
+  .home-dashboard > .home-work-grid > .latest-section,
+  .home-dashboard > .home-work-grid > .home-reviews-section{
+    grid-column:auto !important;
+    grid-row:auto !important;
     width:100%;
     min-width:0;
     max-width:100%;
   }
+  .home-dashboard > .home-services-section{
+    grid-column:1 / -1 !important;
+    grid-row:3;
+    min-width:0;
+  }
+  .home-dashboard > .featured-artwork-home{
+    grid-column:1 / -1 !important;
+    grid-row:4;
+    min-width:0;
+  }
+  .svc-grid{
+    display:flex;
+    flex-direction:column;
+    gap:12px;
+    min-width:0;
+  }
+  .svc-row{
+    display:flex;
+    justify-content:center;
+    align-items:stretch;
+    gap:12px;
+    min-width:0;
+  }
+  .svc-row > .svc{
+    flex:0 0 var(--svc-card-basis);
+    width:var(--svc-card-basis);
+    max-width:var(--svc-card-basis);
+    min-width:0;
+    height:auto;
+    box-sizing:border-box;
+  }
+  .svc-row > .svc > small:last-child{margin-top:auto}
 }
 
 /* UI motion: isolated scale/translate properties preserve existing hover transforms. */
@@ -2857,6 +2916,19 @@ function FeaturedArtworkCarousel({ items }) {
 function Home({ go, open }) {
   const w = CONFIG.appearance.widgets;
   const latest = CONFIG.artworks.filter((art) => safeImg(art.image)).slice(0, 8);
+  const visibleServices = (Array.isArray(CONFIG.services) ? CONFIG.services : []).filter((service) => service && service.visible !== false);
+  const serviceColumns = visibleServices.length >= 7 ? 4 : visibleServices.length >= 5 ? 3 : visibleServices.length;
+  const serviceRows = [];
+  if (visibleServices.length) {
+    const rowCount = Math.ceil(visibleServices.length / serviceColumns);
+    let offset = 0;
+    for (let row = 0; row < rowCount; row += 1) {
+      const take = Math.ceil((visibleServices.length - offset) / (rowCount - row));
+      serviceRows.push(visibleServices.slice(offset, offset + take));
+      offset += take;
+    }
+  }
+  const serviceCardBasis = serviceColumns ? "calc((100% - " + ((serviceColumns - 1) * 12) + "px) / " + serviceColumns + ")" : "100%";
   const st = CONFIG.commissionStatus;
   const stMsg = { OPEN: T("st_OPEN"), LIMITED: T("st_LIMITED"), CLOSED: T("st_CLOSED") }[st];
   // One canonical image: the About profile card is also the Home dashboard banner.
@@ -2886,15 +2958,19 @@ function Home({ go, open }) {
         <HomeReviews />
       </div>
 
-      {w.services && <section className="card span-12">
+      {w.services && visibleServices.length > 0 && <section className="card span-12 home-services-section">
         <div className="card-head"><h2>{T("sec_services")}</h2><Btn kind="ghost" size="sm" onClick={() => go("services")}>All details</Btn></div>
-        <div className="svc-grid">
-          {CONFIG.services.map((s) => (
-            <button key={s.id} className="svc" onClick={() => go("services")}>
-              <span className="ico"><Icon name={s.icon} /></span>
-              <b>{s.title}</b><small>{s.short}</small>
-              <small style={{ fontWeight: 800, color: "var(--ink)" }}>View details →</small>
-            </button>
+        <div className="svc-grid" style={{ "--svc-card-basis": serviceCardBasis }}>
+          {serviceRows.map((row, rowIndex) => (
+            <div className="svc-row" key={"service-row-" + rowIndex}>
+              {row.map((s) => (
+                <button key={s.id} className="svc" onClick={() => go("services")}>
+                  <span className="ico"><Icon name={s.icon} /></span>
+                  <b>{s.title}</b><small>{s.short}</small>
+                  <small style={{ fontWeight: 800, color: "var(--ink)" }}>View details →</small>
+                </button>
+              ))}
+            </div>
           ))}
         </div>
       </section>}
