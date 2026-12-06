@@ -390,7 +390,7 @@ function commissionDetailRows(form: any) {
       : typeof value === "number" || typeof value === "boolean"
         ? String(value)
         : JSON.stringify(value);
-    const normalized = commissionHeaderText(raw, 1000).replace(/\\bhttps?:\\/\\/\\S+/gi, "[link omitted]").replace(/\\bwww\\.[^\\s]+/gi, "[link omitted]");
+    const normalized = commissionHeaderText(raw, 1000).replace(/\bhttps?:\/\/\S+/gi, "[link omitted]").replace(/\bwww\.[^\s]+/gi, "[link omitted]");
     if (normalized) rows.push([label, normalized]);
   }
   return rows;
