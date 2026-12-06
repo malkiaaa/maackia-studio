@@ -4151,7 +4151,7 @@ function ArtworkEditor({ initial, isNew, onCancel, onApply }) {
   );
 }
 function GalleryPanel() {
-  const { site, upd } = useCreator();
+  const { site, upd, lang } = useCreator();
   const [editing, setEditing] = useState(null);
   const [newCat, setNewCat] = useState("");
   const blank = () => ({ id: uid("a"), title: "", category: (site.categories[0] || {}).id || "", year: "", image: "", description: "", tools: "", notes: "" });
@@ -4165,7 +4165,7 @@ function GalleryPanel() {
   const del = (id) => upd((n) => { n.artworks = n.artworks.filter((a) => a.id !== id); if (n.featuredId === id) n.featuredId = (n.artworks[0] || {}).id || ""; });
   const [newCatError, setNewCatError] = useState("");
   const addCat = () => {
-    const result = validatePortfolioCategoryName(newCat, site.categories, "en");
+    const result = validatePortfolioCategoryName(newCat, site.categories, lang);
     if (result.error) { setNewCatError(result.error); return; }
     upd((n) => { n.categories.push({ id: uid("c"), label: result.label }); });
     setNewCat("");

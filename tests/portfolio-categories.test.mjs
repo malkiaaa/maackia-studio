@@ -46,6 +46,27 @@ test("Gallery category creation uses the same validation and the existing site s
   const start = html.indexOf("function GalleryPanel()");
   const end = html.indexOf("const parsePrice", start);
   const panel = html.slice(start, end);
-  assert.match(panel, /validatePortfolioCategoryName\(newCat, site\.categories, "en"\)/);
+  assert.match(panel, /validatePortfolioCategoryName\(newCat, site\.categories, lang\)/);
   assert.match(panel, /n\.categories\.push\(\{ id: uid\("c"\), label: result\.label \}\)/);
+});
+
+
+test("GalleryPanel and MediaPanel both read lang from useCreator", () => {
+  const galleryStart = html.indexOf("function GalleryPanel()");
+  const galleryEnd = html.indexOf("const parsePrice", galleryStart);
+  const gallery = html.slice(galleryStart, galleryEnd);
+  const mediaStart = html.indexOf("function MediaPanel()");
+  const mediaEnd = html.indexOf("function ContactPanel()", mediaStart);
+  const media = html.slice(mediaStart, mediaEnd);
+  assert.match(gallery, /const \{\s*site,\s*upd,\s*lang\s*\} = useCreator\(\)/);
+  assert.match(media, /const \{[^}]*\blang\b[^}]*\} = useCreator\(\)/);
+});
+
+test("category validator returns localized Indonesian and English errors", () => {
+  assert.equal(validate("   ", [], "id").error, "Nama kategori wajib diisi.");
+  assert.equal(validate("   ", [], "en").error, "Category name is required.");
+  assert.equal(validate("x".repeat(41), [], "id").error, "Maksimal 40 karakter.");
+  assert.equal(validate("x".repeat(41), [], "en").error, "Maximum 40 characters.");
+  assert.equal(validate("vTuBeR", [{ label: "VTuber" }], "id").error, "Kategori tersebut sudah ada.");
+  assert.equal(validate("vTuBeR", [{ label: "VTuber" }], "en").error, "That category already exists.");
 });
