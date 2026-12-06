@@ -4524,7 +4524,8 @@ function isVercelPreviewHost() {
   return host.endsWith(".vercel.app") && host !== "maackia-studio.vercel.app";
 }
 function isStagingPreviewDeployment() {
-  return isVercelPreviewHost() && String(getSbCfg()?.url || "").replace(/\\/$/, "") === "https://qwwvjfyatcjyseiwbgfx.supabase.co";
+  const host = String(window.location.hostname || "").toLowerCase();
+  return host === SB_STAGING_PREVIEW_HOST && String(getSbCfg()?.url || "") === SB_STAGING_PREVIEW.url;
 }
 function isVercelPreviewDeployment() {
   // This PR branch is temporarily pointed at the isolated Staging project.
@@ -5205,8 +5206,12 @@ let _sbClient = null;
 let _sbStatus = "unconfigured"; // unconfigured | connecting | connected | error
 
 /* PUBLIC values only (project URL + anon key). Fill in so every visitor's browser, not just yours, reaches Supabase. */
-const SB_EMBEDDED = { url: "https://qwwvjfyatcjyseiwbgfx.supabase.co", anonKey: "sb_publishable_9Z5QacLwLVY65Se9YEDmeQ_wzP39o6U" };
+const SB_EMBEDDED = { url: "https://ypvksdnyfmikghjprslk.supabase.co", anonKey: "sb_publishable_EY7UxHDydXYUuw-yZnw6kA_9Dbhqjfn" };
+const SB_STAGING_PREVIEW_HOST = "maackia-studio-git-feature-client-update-email-ui-malkyaaw-5740.vercel.app";
+const SB_STAGING_PREVIEW = { url: "https://qwwvjfyatcjyseiwbgfx.supabase.co", anonKey: "sb_publishable_9Z5QacLwLVY65Se9YEDmeQ_wzP39o6U" };
 function getSbCfg() {
+  const host = String(window.location.hostname || "").toLowerCase();
+  if (host === SB_STAGING_PREVIEW_HOST) return SB_STAGING_PREVIEW;
   if (SB_EMBEDDED.url && SB_EMBEDDED.anonKey) return SB_EMBEDDED;
   try { return JSON.parse(localStorage.getItem(SB_CFG_KEY) || "null"); } catch (e) { return null; }
 }
