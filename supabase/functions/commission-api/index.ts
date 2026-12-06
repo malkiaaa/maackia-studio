@@ -239,7 +239,7 @@ async function deliverEmail(
 ) {
   const webhookUrl = Deno.env.get("GAS_WEBHOOK_URL");
   const webhookSecret = Deno.env.get("GAS_WEBHOOK_SECRET");
-  const fromName = clean(config.fromName, 100) || "Malkiaa Studio";
+  const fromName = "Malkiaa Studio";
   const recipient = clean(input.to, 254).toLowerCase();
   const attempts = (input.previousAttempts || 0) + 1;
   let status = "failed";
@@ -410,7 +410,7 @@ function commissionEmailPrice(order: any) {
 }
 
 function commissionReplyTo(config: EmailConfig) {
-  const value = commissionHeaderText((config as any)?.replyTo, 254).toLowerCase();
+  const value = commissionHeaderText(config?.replyTo, 254).toLowerCase();
   return /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(value) ? value : "";
 }
 
@@ -624,11 +624,12 @@ async function sendCommissionEmails(db: any, order: any, form: any) {
     try {
       results.push(await deliverEmail(db, config, {
         to: clientEmail,
-        subject: "Permintaan komisi telah diterima",
-        html: commissionEmailHtml(order, clientName),
-        text: commissionEmailText(order, clientName),
+        subject: commissionHeaderText("We received your commission request (" + order.id + ") - Malkiaa Studio", 240),
+        html: commissionEmailHtml(order, clientName, commissionReplyTo(config)),
+        text: commissionEmailText(order, clientName, commissionReplyTo(config)),
         orderId: order.id,
         kind: "client",
+        replyTo: commissionReplyTo(config),
         idempotencyKey: order.id + ":client",
       }));
     } catch (error) {
@@ -1365,15 +1366,15 @@ Deno.serve(async (req) => {
         const isArtist = item.kind === "artist";
         const html = isArtist
           ? creatorEmailHtml(order)
-          : commissionEmailHtml(order, clean(order.form?.name, 120));
+          : commissionEmailHtml(order, clean(order.form?.name, 120), commissionReplyTo(config));
         const plainText = isArtist
           ? creatorEmailText(order)
-          : commissionEmailText(order, clean(order.form?.name, 120));
+          : commissionEmailText(order, clean(order.form?.name, 120), commissionReplyTo(config));
         results.push(await deliverEmail(db, config, {
           to: clean(item.recipient, 254),
           subject: isArtist
             ? "Order baru: " + id
-            : "Permintaan komisi telah diterima",
+            : commissionHeaderText("We received your commission request (" + id + ") - Malkiaa Studio", 240),
           html,
           text: plainText,
           orderId: id,
