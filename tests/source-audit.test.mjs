@@ -527,10 +527,10 @@ test("commission email includes meaningful plain text alongside HTML", () => {
 
 test("Apps Script validates plain text, checks quota and logs privacy-safe send diagnostics", () => {
   const gas = readFileSync(new URL("../supabase/apps-script/Code.gs", import.meta.url), "utf8");
-  assert.match(gas, /const text = String\(payload\\.text \\|\\| ""\)\\.trim\(\)/);
-  assert.match(gas, /MailApp\\.getRemainingDailyQuota\(\)/);
+  assert.match(gas, /const text = String\(payload\.text \|\| ""\)\.trim\(\)/);
+  assert.match(gas, /MailApp\.getRemainingDailyQuota\(\)/);
   assert.match(gas, /recipientMasked: maskEmail\(to\)/);
-  assert.match(gas, /recipientDomain: to\\.split\("@")\\[1\\]/);
+  assert.match(gas, /recipientDomain: to\.split\("@"\)\[1\]/);
   assert.match(gas, /function maskEmail\(/);
 });
 

@@ -9,6 +9,27 @@ const start = source.indexOf("// CLIENT_UPDATE_EMAIL_HELPERS_START");
 const end = source.indexOf("// CLIENT_UPDATE_EMAIL_HELPERS_END", start);
 assert.ok(start >= 0 && end > start, "production helper block must be present");
 const helperSource = source.slice(start + "// CLIENT_UPDATE_EMAIL_HELPERS_START".length, end);
+// The production Edge Function is TypeScript; strip only the explicit helper
+// annotations so Node's VM can execute the original helper bodies without a transpiler.
+const executableHelperSource = helperSource
+  .replace("function maskEmail(value: unknown): string {", "function maskEmail(value) {")
+  .replace(
+    /function normalizeCommissionUpdates\(\s*updates: any\[\],\s*currentStatus: string,\s*existingUpdates: any\[\] = \[\],\s*\): any \{/,
+    "function normalizeCommissionUpdates(updates, currentStatus, existingUpdates = []) {"
+  )
+  .replace(
+    "function validateClientUpdateEvent(update: any, eventId: string, eventType: string): any {",
+    "function validateClientUpdateEvent(update, eventId, eventType) {"
+  )
+  .replace(
+    "function buildClientUpdateEmail(order: any, update: any, eventType: string, locale: string): { subject: string; html: string; text: string; locale: string } {",
+    "function buildClientUpdateEmail(order, update, eventType, locale) {"
+  )
+  .replace(
+    "async function sendClientUpdateEmail(db: any, order: any, update: any, eventType: string, locale: string, notification: any, delivery: typeof deliverEmail = deliverEmail): Promise<any> {",
+    "async function sendClientUpdateEmail(db, order, update, eventType, locale, notification, delivery = deliverEmail) {"
+  )
+  .replace("const normalized: any =", "const normalized =");
 const context = {
   clean: (v, max = 500) => typeof v === "string" ? v.trim().slice(0, max) : "",
   crypto: { randomUUID: () => "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" },
@@ -19,7 +40,7 @@ const context = {
   commissionReplyTo: () => "",
   getEmailConfig: async () => ({ fromName: "Malkiaa Studio" })
 };
-vm.runInNewContext(helperSource + "\nthis.helpers = { normalizeCommissionUpdates, validateClientUpdateEvent, buildClientUpdateEmail, sendClientUpdateEmail, CLIENT_UPDATE_EVENT_TYPES };", context);
+vm.runInNewContext(executableHelperSource + "\nthis.helpers = { normalizeCommissionUpdates, validateClientUpdateEvent, buildClientUpdateEmail, sendClientUpdateEmail, CLIENT_UPDATE_EVENT_TYPES };", context);
 const h = context.helpers;
 const eventId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const baseUpdate = { id:eventId, at:"2026-12-06T10:00:00.000Z", from:"artist", text:"Sketch is ready.", kind:"progress", statusAtTime:"In Progress" };
