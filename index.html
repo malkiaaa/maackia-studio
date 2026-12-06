@@ -5906,6 +5906,7 @@ function OrderDetail({ o, onBack, onSaved }) {
     tr.status = n.status;
     tr.payment = n.payment;
     if (extra) extra(tr, n);
+    else if (n.status !== d.status) tr.updates = [...(tr.updates || []), { at: new Date().toISOString(), from: "artist", kind: "status", text: "Commission status changed to: " + n.status }];
     try {
       const saved = await Store.saveCommissionState(n, tr);
       setD(n);
@@ -5929,13 +5930,44 @@ function OrderDetail({ o, onBack, onSaved }) {
     n.status = "Proposal Sent";
     tr.status = n.status;
     tr.estimate = fp || tr.estimate;
-    tr.updates = [...(tr.updates || []), { at: new Date().toISOString(), from: "artist", text: "A proposal has been sent. Please review it." }];
+    tr.updates = [...(tr.updates || []), { at: new Date().toISOString(), from: "artist", kind: "proposal", text: "Your commission proposal is ready to review. Please check the proposal in Track Order." }];
   });
   const post = async () => {
     if (!pub.trim()) return;
     const message = pub.trim();
-    const ok = await save((tr) => { tr.updates = [...(tr.updates || []), { at: new Date().toISOString(), from: "artist", text: message }]; });
+    const ok = await save((tr) => { tr.updates = [...(tr.updates || []), { at: new Date().toISOString(), from: "artist", kind: "manual", text: message }]; });
     if (ok) setPub("");
+  };
+  const sendClientUpdate = async (update) => {
+    const allowed = ["proposal", "progress", "status", "finished_art", "manual"];
+    if (!update?.id || !update?.statusAtTime || !allowed.includes(update.kind)) {
+      setMsg("This update cannot be emailed. Save a new update first so it has a valid event record.");
+      return;
+    }
+    if (d.client_updates_muted === true) {
+      setMsg("Client update emails are paused for this commission. Resume them before sending.");
+      return;
+    }
+    if (!window.confirm("Send this update by email to " + (f.email || "the client") + "? The email will use the English template.")) return;
+    setBusy("email:" + update.id); setMsg("");
+    try {
+      const result = await Store.api("notify_update", { id: d.id, eventId: update.id, eventType: update.kind, locale: "en" }, true);
+      setMsg(result.duplicate
+        ? "This update email was already sent. No duplicate email was sent."
+        : "Email accepted by Gmail for " + (result.recipient || "the client") + ". This confirms acceptance, not inbox delivery.");
+    } catch (error) {
+      setMsg("Could not send client update email: " + (error?.message || "Please try again."));
+    } finally { setBusy(""); }
+  };
+  const toggleClientUpdateEmails = async (muted) => {
+    setBusy("mute"); setMsg("");
+    try {
+      const result = await Store.api("set_client_updates_muted", { id: d.id, muted }, true);
+      setD((current) => ({ ...current, client_updates_muted: result.muted }));
+      setMsg(result.muted ? "Client update emails are paused for this commission." : "Client update emails are enabled for this commission.");
+    } catch (error) {
+      setMsg("Could not change the client email preference: " + (error?.message || "Please try again."));
+    } finally { setBusy(""); }
   };
   const finalUp = async (e) => {
     const file = e.target.files[0]; e.target.value = "";
@@ -5970,7 +6002,7 @@ function OrderDetail({ o, onBack, onSaved }) {
       const n = { ...d, status: "Completed" };
       const tr = clone(t);
       tr.status = "Completed";
-      tr.updates = [...(tr.updates || []), { at: new Date().toISOString(), from: "artist", text: "Finished Art has been delivered. Your order is marked completed." }];
+      tr.updates = [...(tr.updates || []), { at: new Date().toISOString(), from: "artist", kind: "finished_art", text: "Finished Art has been delivered. Your order is marked completed." }];
       const saved = await Store.saveCommissionState(n, tr);
       setD(n); setT(saved.track || tr); onSaved(n);
       setMsg("Finished Art delivered to Track Order. Commission status is Completed; no email was sent.");
@@ -5996,6 +6028,27 @@ function OrderDetail({ o, onBack, onSaved }) {
         <TextIn label="Proposal notes" value={pr.notes} onChange={(v) => setPr({ ...pr, notes: v })} multiline className="full" /><TextIn label="Payment instructions" value={pr.paymentInfo} onChange={(v) => setPr({ ...pr, paymentInfo: v })} multiline className="full" /></div>
         <div className="btns" style={{ marginTop: 12 }}><Btn kind="cyan" onClick={() => save()}>Save changes</Btn><Btn onClick={sendProposal} disabled={!d.finalPrice || !!busy}>Save proposal to Track Order</Btn></div>
         <div className="pwrow" style={{ marginTop: 14 }}><input className="in" value={pub} onChange={(e) => setPub(e.target.value)} placeholder="Progress update visible to the client" /><Btn kind="cyan" size="sm" onClick={post} disabled={!!busy}>Post update to Track Order</Btn></div>
+        <div className="note info" style={{ marginTop: 12 }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+            <span><b>Client update emails:</b> {d.client_updates_muted === true ? "Paused" : "Enabled"} · English template</span>
+            <Btn kind="ghost" size="sm" disabled={!!busy} onClick={() => toggleClientUpdateEmails(d.client_updates_muted !== true)}>{d.client_updates_muted === true ? "Resume emails" : "Pause emails"}</Btn>
+          </div>
+          <small className="muted" style={{ display: "block", marginTop: 6 }}>Emails are sent only when you click Send email. Saving or posting an update does not send an email automatically.</small>
+        </div>
+        {(t?.updates || []).some((update) => update.from === "artist") && <div style={{ marginTop: 14 }}>
+          <h3>Updates available to email</h3>
+          <div className="list">{(t?.updates || []).filter((update) => update.from === "artist").map((update, index) => {
+            const eligible = Boolean(update.id && update.statusAtTime && ["proposal", "progress", "status", "finished_art", "manual"].includes(update.kind));
+            return <div className="rowi" key={update.id || index}>
+              <div className="grow">
+                <b>{update.kind || "Legacy update"}</b>
+                <small className="muted" style={{ display: "block" }}>{update.at ? new Date(update.at).toLocaleString() + " · " : ""}{update.text}</small>
+                {!eligible && <small className="muted" style={{ display: "block" }}>Legacy update — post a new update to enable email.</small>}
+              </div>
+              <Btn kind="cyan" size="sm" disabled={!eligible || !!busy || d.client_updates_muted === true} onClick={() => sendClientUpdate(update)}>{busy === "email:" + update.id ? "Sending…" : "Send email"}</Btn>
+            </div>;
+          })}</div>
+        </div>}
         <div style={{ marginTop: 12 }}><small className="muted">Upload Finished Art (image preview, max 10 MB per file)</small><input type="file" accept="image/*" className="in" onChange={finalUp} disabled={!!busy} /><small className="muted">Re-upload every artwork file that was previously shown as a local preview. Only files with a permanent Storage path can be delivered to clients.</small></div>
         {t?.finalFiles?.length > 0 && <div style={{ marginTop: 14 }}><h3>Finished Art pre-review</h3><div className="strip">{t.finalFiles.map((fl, i) => <div key={fl.path || fl.url || i} style={{ minWidth: 160, maxWidth: 240 }}><div className="art sq">{fl.unavailable ? <small className="muted">Legacy preview unavailable — re-upload this artwork.</small> : <img src={fl.url} alt={fl.name || "Finished Art preview"} />}</div><small className="muted">{fl.name}</small></div>)}</div><p className="muted" style={{ marginTop: 8 }}>Check every image before marking the order completed. The client will be able to view the files from the tracking page after delivery.</p></div>}
         <div className="btns" style={{ marginTop: 12 }}><Btn kind="cyan" onClick={sendFinishedArt} disabled={!t?.finalFiles?.length || !!busy || d.status === "Completed"}>{busy === "finished" ? "Saving…" : "Mark Completed & Deliver to Track Order"}</Btn></div>
@@ -6014,7 +6067,8 @@ function NotifPanel() {
     } catch (e) { setMsg({ err: "Could not load notification history: " + authErr(e) }); setRows([]); }
   };
   useEffect(() => { load(); }, []);
-  const failedIds = [...new Set((rows || []).filter((r) => r.status === "failed" && r.kind === "client").map((r) => r.order_id))];
+  const isRetryableClientEmail = (row) => row.kind === "client" || (typeof row.kind === "string" && row.kind.startsWith("client_evt_"));
+  const failedIds = [...new Set((rows || []).filter((r) => r.status === "failed" && isRetryableClientEmail(r)).map((r) => r.order_id))];
   const retry = async (ids) => {
     setBusy("retry"); setMsg(null); let bad = 0;
     try {
@@ -6032,7 +6086,7 @@ function NotifPanel() {
       {rows === null ? <p className="muted">Loading...</p> : rows.length === 0 ? <p className="muted">No notifications recorded yet.</p> :
         <div className="list">{rows.map((r) => <div key={r.id} className="rowi"><div className="grow"><b>{r.order_id}</b> <span className="tag">{r.kind}</span> <span className="tag" style={{ color: r.status === "sent" ? "var(--ok)" : r.status === "failed" ? "var(--bad)" : "var(--warn)" }}>{r.status === "sent" ? "accepted by Gmail" : r.status}</span>
           <small className="muted" style={{ display: "block" }}>Attempts: {r.attempts}{r.sent_at ? " · " + new Date(r.sent_at).toLocaleString() : ""}{r.message ? " · " + r.message : ""}</small></div>
-          {r.status === "failed" && r.kind === "client" && <Btn kind="ghost" size="sm" disabled={!!busy} onClick={() => retry([r.order_id])}>Retry</Btn>}</div>)}</div>}
+          {r.status === "failed" && isRetryableClientEmail(r) && <Btn kind="ghost" size="sm" disabled={!!busy} onClick={() => retry([r.order_id])}>Retry</Btn>}</div>)}</div>}
     </section>
   );
 }
