@@ -710,7 +710,6 @@ function normalizeCommissionUpdates(
   if (updates.length > 300) throw new Error("A commission can contain at most 300 tracking updates.");
   const existing = Array.isArray(existingUpdates) ? existingUpdates : [];
   const usedExisting = new Set<number>();
-  const usedIds = new Set<string>();
 
   return updates.map((item: any) => {
     if (!item || typeof item !== "object" || Array.isArray(item)) {
@@ -747,8 +746,6 @@ function normalizeCommissionUpdates(
     }
 
     const id = (stored && typeof stored.id === "string" && stored.id) || crypto.randomUUID();
-    if (usedIds.has(id)) throw new Error("Tracking update IDs must be unique.");
-    usedIds.add(id);
 
     // A legacy match without an ID gets an ID, but never a retroactive status snapshot.
     const statusAtTime = stored
