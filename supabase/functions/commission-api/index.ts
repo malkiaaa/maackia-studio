@@ -43,6 +43,7 @@ const allowedTypes = new Set([
 type EmailConfig = {
   fromName?: string;
   creatorEmail?: string;
+  replyTo?: string;
   sendClient?: boolean;
   sendArtist?: boolean;
 };
@@ -282,7 +283,7 @@ async function deliverEmail(
           kind: input.kind,
           to: recipient,
           replyTo: clean(input.replyTo, 254),
-          subject: clean(input.subject, 240),
+          subject: commissionHeaderText(input.subject, 240),
           html: input.html,
           text: clean(input.text, 20000),
           fromName,
@@ -338,43 +339,180 @@ async function deliverEmail(
   return { id, status, message, attempts, recipient, kind: input.kind };
 }
 
-function commissionEmailText(order: any, clientName: string) {
+const COMMISSION_TRACK_URL = "https://maackia-studio.vercel.app/#track";
+const COMMISSION_SITE_DOMAIN = "maackia-studio.vercel.app";
+
+function commissionHeaderText(value: unknown, max = 240) {
+  return clean(value, max).replace(/[\r\n]+/g, " ").replace(/\s{2,}/g, " ").trim();
+}
+
+function commissionSafeDisplayText(value: unknown, max = 1000) {
+  return commissionHeaderText(value, max)
+    .replace(/\bhttps?:\/\/\S+/gi, "[link omitted]")
+    .replace(/\bwww\.[^\s]+/gi, "[link omitted]");
+}
+
+function commissionDetailRows(form: any) {
+  const labels: Record<string, string> = {
+    cname: "Character name",
+    lore: "Lore / background",
+    pers: "Personality",
+    pose: "Pose",
+    mood: "Mood",
+    style: "Style",
+    bg: "Background",
+    extra: "Additional details",
+    urls: "Reference links",
+    deadline: "Deadline",
+    rush: "Rush request",
+    platform: "Platform",
+    commNote: "Communication details",
+    display: "Display preference",
+    more: "Additional notes",
+    username: "Social media",
+    ig: "Instagram",
+    x: "X",
+    tt: "TikTok",
+    yt: "YouTube",
+    other: "Other social media",
+    files: "Reference files",
+  };
+  const rows: Array<[string, string]> = [];
+  for (const [key, label] of Object.entries(labels)) {
+    const value = form && Object.prototype.hasOwnProperty.call(form, key) ? form[key] : undefined;
+    if (value === undefined || value === null || value === "") continue;
+    if (key === "urls") {
+      rows.push([label, "Provided with your request"]);
+      continue;
+    }
+    if (key === "files") {
+      const files = Array.isArray(value) ? value : [];
+      const names = files.map((file: any) => commissionSafeDisplayText(file?.name, 120)).filter(Boolean);
+      if (files.length) rows.push([label, names.length ? names.join(", ") : "Attached"]);
+      continue;
+    }
+    const raw = typeof value === "string"
+      ? value
+      : typeof value === "number" || typeof value === "boolean"
+        ? String(value)
+        : JSON.stringify(value);
+    const normalized = commissionSafeDisplayText(raw, 1000);
+    if (normalized) rows.push([label, normalized]);
+  }
+  return rows;
+}
+
+function commissionEmailPrice(order: any) {
+  const estimate = order?.estimate;
+  const amount = estimate?.total;
+  if (estimate?.custom === true || amount === null || amount === undefined ||
+      amount === "" || !Number.isFinite(Number(amount)) || Number(amount) < 0) {
+    return "To be confirmed";
+  }
+  return new Intl.NumberFormat("id-ID", {
+    style: "currency",
+    currency: "IDR",
+    maximumFractionDigits: 20,
+  }).format(Number(amount));
+}
+
+function commissionReplyTo(config: EmailConfig) {
+  const value = commissionHeaderText(config?.replyTo, 254).toLowerCase();
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) ? value : "";
+}
+
+function commissionEmailText(order: any, clientName: string, replyTo = "") {
+  const name = commissionSafeDisplayText(clientName, 120) || "Client";
+  const id = commissionHeaderText(order?.id, 40);
+  const service = commissionHeaderText(order?.serviceTitle, 160) || "Not provided";
+  const details = commissionDetailRows(order?.form);
+  const price = commissionEmailPrice(order);
+  const detailLines = details.length
+    ? details.map(([label, value]) => label + ": " + value)
+    : ["No additional commission details were provided."];
   return [
     "Malkiaa Studio",
     "",
-    "Halo " + (clean(clientName, 120) || "Client") + ",",
+    "Hi " + name + ",",
     "",
-    "Terima kasih telah mengirim request komisi ke Malkiaa Studio.",
-    "Request Anda sudah kami terima dan akan ditinjau.",
+    "Thanks for your request. Here is a summary of what we received.",
     "",
-    "Request ID: " + clean(order.id, 40),
+    "Request summary",
+    "Request ID: " + id,
+    "Service: " + service,
+    ...detailLines,
+    "Estimated price: " + price,
+    ...(price === "To be confirmed" ? [] : ["The final price will be confirmed after we review your request."]),
     "",
-    "Untuk melihat perkembangan, buka halaman Track Order di website Malkiaa Studio, lalu masukkan Request ID dan email Anda.",
+    "Thank you for trusting Malkiaa Studio. We will put our best into making your commission something you will love.",
     "",
-    "Balas email ini jika ada pertanyaan.",
-    "",
-    "Jika email ini masuk ke Spam, tekan 'Bukan spam' dan simpan alamat ini ke kontak Anda.",
+    "Track your order: " + COMMISSION_TRACK_URL,
     "",
     "Malkiaa Studio",
-    "mmaackia@gmail.com"
+    "You received this email because you submitted a commission request on " + COMMISSION_SITE_DOMAIN + ". If this was not you, you can ignore this email.",
+    replyTo ? "Reply-To: " + replyTo : "Reply-To: Reply directly to this email to reach Malkiaa Studio.",
   ].join("\n");
 }
 
-function commissionEmailHtml(order: any, clientName: string) {
-  const name = escapeHtml(clean(clientName, 120) || "Client");
-  const id = escapeHtml(clean(order.id, 40));
+function commissionEmailHtml(order: any, clientName: string, replyTo = "") {
+  const name = escapeHtml(commissionSafeDisplayText(clientName, 120) || "Client");
+  const id = escapeHtml(commissionHeaderText(order?.id, 40));
+  const service = escapeHtml(commissionHeaderText(order?.serviceTitle, 160) || "Not provided");
+  const details = commissionDetailRows(order?.form);
+  const price = escapeHtml(commissionEmailPrice(order));
+  const detailRows = details.length
+    ? details.map(([label, value]) =>
+        "<tr><td style='padding:10px 12px;border-bottom:1px solid #e9e7e1;color:#625f58;font-size:14px;vertical-align:top;width:34%;'>" +
+        escapeHtml(label) +
+        "</td><td style='padding:10px 12px;border-bottom:1px solid #e9e7e1;color:#292720;font-size:14px;line-height:1.55;overflow-wrap:anywhere;'>" +
+        escapeHtml(value) + "</td></tr>"
+      ).join("")
+    : "<tr><td colspan='2' style='padding:10px 12px;border-bottom:1px solid #e9e7e1;color:#625f58;font-size:14px;'>No additional commission details were provided.</td></tr>";
+  const safeReplyTo = replyTo ? escapeHtml(replyTo) : "";
+  const replyFooter = safeReplyTo
+    ? "Reply-To: " + safeReplyTo
+    : "Reply directly to this email to reach Malkiaa Studio.";
 
-  return "<div style='font-family:Arial,sans-serif;color:#333;line-height:1.7;max-width:560px'>" +
-    "<p><strong>Malkiaa Studio</strong></p>" +
-    "<p>Halo " + name + ",</p>" +
-    "<p>Terima kasih telah mengirim request komisi ke Malkiaa Studio.</p>" +
-    "<p>Request Anda sudah kami terima dan akan ditinjau.</p>" +
-    "<p><strong>Request ID:</strong> " + id + "</p>" +
-    "<p>Untuk melihat perkembangan, buka halaman Track Order di website Malkiaa Studio, lalu masukkan Request ID dan email Anda.</p>" +
-    "<p>Balas email ini jika ada pertanyaan.</p>" +
-    "<p>Jika email ini masuk ke Spam, tekan <strong>Bukan spam</strong> dan simpan alamat ini ke kontak Anda.</p>" +
-    "<p>Malkiaa Studio<br>mmaackia@gmail.com</p>" +
-    "</div>";
+  return "<!doctype html><html lang='en'><head><meta charset='UTF-8'>" +
+    "<meta name='viewport' content='width=device-width,initial-scale=1'>" +
+    "<meta name='color-scheme' content='light dark'><meta name='supported-color-schemes' content='light dark'>" +
+    "<title>We have received your commission!</title></head>" +
+    "<body style='margin:0;padding:24px 12px;background-color:#f1f2f4;color:#292720;font-family:Arial,Helvetica,sans-serif;-webkit-text-size-adjust:100%;'>" +
+    "<table role='presentation' cellpadding='0' cellspacing='0' border='0' width='100%' style='width:100%;border-collapse:collapse;background-color:#f1f2f4;'>" +
+    "<tr><td align='center' style='padding:12px 0;'>" +
+    "<table role='presentation' cellpadding='0' cellspacing='0' border='0' width='560' style='width:100%;max-width:560px;border-collapse:separate;border-spacing:0;background-color:#ffffff;border:1px solid #e6e7e9;border-radius:18px;overflow:hidden;'>" +
+    "<tr><td align='center' style='padding:34px 28px 12px;'>" +
+    "<table role='presentation' cellpadding='0' cellspacing='0' border='0' width='52' height='52' style='width:52px;height:52px;border-collapse:separate;border-spacing:0;background-color:#f4c84a;border-radius:50%;'>" +
+    "<tr><td align='center' valign='middle' style='width:52px;height:52px;color:#1f1a0a;font-family:Georgia,serif;font-size:26px;font-weight:bold;line-height:52px;border-radius:50%;' role='img' aria-label='Malkiaa Studio logo'>M</td></tr></table>" +
+    "</td></tr>" +
+    "<tr><td align='center' style='padding:8px 30px 22px;'>" +
+    "<h1 style='margin:0;color:#292720;font-family:Arial,Helvetica,sans-serif;font-size:28px;line-height:1.2;font-weight:700;text-align:center;'>We have received your commission!</h1>" +
+    "</td></tr>" +
+    "<tr><td style='padding:0 32px 30px;color:#34322d;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.65;text-align:left;'>" +
+    "<p style='margin:0 0 14px;'>Hi " + name + ",</p>" +
+    "<p style='margin:0 0 20px;'>Thanks for your request. Here is a summary of what we received.</p>" +
+    "<p style='margin:0 0 8px;color:#292720;font-size:14px;font-weight:700;'>Request summary</p>" +
+    "<table role='presentation' cellpadding='0' cellspacing='0' border='0' width='100%' style='width:100%;border-collapse:collapse;border:1px solid #e9e7e1;background-color:#fffefa;'>" +
+    "<tr><td style='padding:10px 12px;border-bottom:1px solid #e9e7e1;color:#625f58;font-size:14px;width:34%;'>Request ID</td><td style='padding:10px 12px;border-bottom:1px solid #e9e7e1;color:#292720;font-size:14px;font-weight:700;overflow-wrap:anywhere;'>" + id + "</td></tr>" +
+    "<tr><td style='padding:10px 12px;border-bottom:1px solid #e9e7e1;color:#625f58;font-size:14px;'>Service</td><td style='padding:10px 12px;border-bottom:1px solid #e9e7e1;color:#292720;font-size:14px;overflow-wrap:anywhere;'>" + service + "</td></tr>" +
+    detailRows +
+    "<tr><td style='padding:10px 12px;color:#625f58;font-size:14px;'>Estimated price</td><td style='padding:10px 12px;color:#292720;font-size:14px;font-weight:700;'>" + price + "</td></tr>" +
+    "</table>" +
+    (price === "To be confirmed" ? "" : "<p style='margin:8px 0 0;color:#625f58;font-size:13px;line-height:1.5;'>The final price will be confirmed after we review your request.</p>") +
+    "<p style='margin:22px 0 22px;'>Thank you for trusting Malkiaa Studio. We will put our best into making your commission something you will love.</p>" +
+    "<table role='presentation' cellpadding='0' cellspacing='0' border='0' align='center' style='margin:0 auto 12px;border-collapse:separate;border-spacing:0;'>" +
+    "<tr><td align='center' bgcolor='#f4c84a' style='background-color:#f4c84a;border-radius:9px;'>" +
+    "<a href='" + COMMISSION_TRACK_URL + "' style='display:inline-block;padding:15px 28px;border:1px solid #e2b63c;border-radius:9px;background-color:#f4c84a;color:#1f1a0a;font-family:Arial,Helvetica,sans-serif;font-size:15px;font-weight:700;line-height:1.2;text-decoration:none;text-align:center;'>Track your order</a>" +
+    "</td></tr></table>" +
+    "<p style='margin:0 0 24px;text-align:center;font-size:13px;line-height:1.5;color:#625f58;overflow-wrap:anywhere;'>If the button does not work, copy this link:<br><a href='" + COMMISSION_TRACK_URL + "' style='color:#55451a;text-decoration:underline;'>" + COMMISSION_TRACK_URL + "</a></p>" +
+    "<table role='presentation' cellpadding='0' cellspacing='0' border='0' width='100%' style='width:100%;border-collapse:collapse;border-top:1px solid #e9e7e1;'>" +
+    "<tr><td style='padding:18px 0 0;color:#625f58;font-size:12px;line-height:1.6;text-align:center;'>" +
+    "<strong style='color:#34322d;'>Malkiaa Studio</strong><br>" +
+    "You received this email because you submitted a commission request on " + COMMISSION_SITE_DOMAIN + ". If this was not you, you can ignore this email.<br>" +
+    replyFooter +
+    "</td></tr></table>" +
+    "</td></tr></table>" +
+    "</td></tr></table></body></html>";
 }
 
 function creatorEmailText(order: any) {
@@ -495,11 +633,12 @@ async function sendCommissionEmails(db: any, order: any, form: any) {
     try {
       results.push(await deliverEmail(db, config, {
         to: clientEmail,
-        subject: "Permintaan komisi telah diterima",
-        html: commissionEmailHtml(order, clientName),
-        text: commissionEmailText(order, clientName),
+        subject: commissionHeaderText("We received your commission request (" + order.id + ") - Malkiaa Studio", 240),
+        html: commissionEmailHtml(order, clientName, commissionReplyTo(config)),
+        text: commissionEmailText(order, clientName, commissionReplyTo(config)),
         orderId: order.id,
         kind: "client",
+        replyTo: commissionReplyTo(config),
         idempotencyKey: order.id + ":client",
       }));
     } catch (error) {
@@ -1236,21 +1375,21 @@ Deno.serve(async (req) => {
         const isArtist = item.kind === "artist";
         const html = isArtist
           ? creatorEmailHtml(order)
-          : commissionEmailHtml(order, clean(order.form?.name, 120));
+          : commissionEmailHtml(order, clean(order.form?.name, 120), commissionReplyTo(config));
         const plainText = isArtist
           ? creatorEmailText(order)
-          : commissionEmailText(order, clean(order.form?.name, 120));
+          : commissionEmailText(order, clean(order.form?.name, 120), commissionReplyTo(config));
         results.push(await deliverEmail(db, config, {
           to: clean(item.recipient, 254),
           subject: isArtist
             ? "Order baru: " + id
-            : "Permintaan komisi telah diterima",
+            : commissionHeaderText("We received your commission request (" + id + ") - Malkiaa Studio", 240),
           html,
           text: plainText,
           orderId: id,
           kind: item.kind,
           idempotencyKey: id + ":" + item.kind,
-          replyTo: isArtist ? clean(order.form?.email, 254) : undefined,
+          replyTo: isArtist ? clean(order.form?.email, 254) : commissionReplyTo(config),
           existingId: item.id,
           previousAttempts: Number(item.attempts) || 0,
         }));
