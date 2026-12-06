@@ -4592,7 +4592,7 @@ function EmailPanel() {
       <section className="card">
         <h2 style={{ marginBottom: 6 }}>How It Works</h2>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(200px,1fr))", gap: 12, margin: "12px 0" }}>
-          {[["1. Visitor submits", "The commission is saved to Supabase first."],["2. Client receives confirmation", "A request confirmation and tracking details are sent to the client email address."],["3. Client receives updates", "Proposal, progress, status and finished-art notifications are sent only to the client."],["4. Delivery is logged", "Every client email attempt is recorded in Creator Dashboard notifications."]].map(([t,d]) => (
+          {[["1. Visitor submits", "The commission is saved to Supabase first."],["2. Client receives confirmation", "A request confirmation and tracking details are sent to the client email address."],["3. Client receives updates", "The owner chooses Send email for a saved proposal, progress, status or finished-art update."],["4. Delivery is logged", "Every client email attempt is recorded in Creator Dashboard notifications."]].map(([t,d]) => (
             <div key={t} style={{ background: "var(--powder)", borderRadius: 16, padding: 14 }}>
               <b style={{ display: "block", fontSize: ".85rem", marginBottom: 4 }}>{t}</b>
               <small style={{ color: "var(--muted)" }}>{d}</small>
@@ -5935,7 +5935,7 @@ function OrderDetail({ o, onBack, onSaved }) {
   const post = async () => {
     if (!pub.trim()) return;
     const message = pub.trim();
-    const ok = await save((tr) => { tr.updates = [...(tr.updates || []), { at: new Date().toISOString(), from: "artist", kind: "manual", text: message }]; });
+    const ok = await save((tr) => { tr.updates = [...(tr.updates || []), { at: new Date().toISOString(), from: "artist", kind: "progress", text: message }]; });
     if (ok) setPub("");
   };
   const sendClientUpdate = async (update) => {
