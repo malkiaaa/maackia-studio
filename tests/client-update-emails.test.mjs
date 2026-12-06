@@ -37,6 +37,39 @@ test("D1: legacy update IDs remain stable on a subsequent save", () => {
   assert.equal(second[0].id, first[0].id);
   assert.equal(second[0].statusAtTime, first[0].statusAtTime);
 });
+test("D1: legacy no-ID update receives an ID without a retroactive status snapshot", () => {
+  const legacy = { at:"2026-11-03T09:00:00.000Z", from:"artist", text:"November progress", kind:"progress" };
+  const normalized = h.normalizeCommissionUpdates([legacy], "Completed", [{ ...legacy }]);
+  assert.equal(normalized[0].id, eventId);
+  assert.equal(Object.hasOwn(normalized[0], "statusAtTime"), false);
+});
+test("D1: only genuinely new updates receive the save-time status snapshot", () => {
+  const legacy = { at:"2026-11-03T09:00:00.000Z", from:"artist", text:"November progress", kind:"progress" };
+  const normalized = h.normalizeCommissionUpdates([
+    legacy,
+    { at:"2026-12-06T10:00:00.000Z", from:"artist", text:"New progress", kind:"progress" }
+  ], "Completed", [{ ...legacy }]);
+  assert.equal(Object.hasOwn(normalized[0], "statusAtTime"), false);
+  assert.equal(normalized[1].statusAtTime, "Completed");
+});
+test("D1: existing long update matched by ID remains saveable", () => {
+  const longText = "legacy ".repeat(250);
+  const existing = { ...baseUpdate, text:longText };
+  const normalized = h.normalizeCommissionUpdates([{ ...existing }], "Completed", [existing]);
+  assert.equal(normalized[0].text, longText);
+  assert.equal(normalized[0].id, eventId);
+});
+test("D1: existing long update matched by at/from/text remains saveable", () => {
+  const longText = "legacy ".repeat(250);
+  const existing = { at:"2026-11-03T09:00:00.000Z", from:"artist", text:longText, kind:"manual" };
+  const normalized = h.normalizeCommissionUpdates([{ ...existing }], "Completed", [existing]);
+  assert.equal(normalized[0].text, longText);
+  assert.equal(normalized[0].id, eventId);
+  assert.equal(Object.hasOwn(normalized[0], "statusAtTime"), false);
+});
+test("D1: genuinely new updates over 1,000 characters are rejected", () => {
+  assert.throws(() => h.normalizeCommissionUpdates([{ from:"artist", text:"x".repeat(1001) }], "In Progress", []), /1,000 characters/);
+});
 test("D1: update without a saved ID cannot be sent", () => {
   assert.throws(() => h.validateClientUpdateEvent({ ...baseUpdate, id:undefined }, eventId, "progress"), /not found/);
 });
@@ -54,9 +87,6 @@ test("D1: event status snapshot is used instead of the order's current status", 
   assert.match(rendered.text, /Status at the time: In Progress/);
   assert.doesNotMatch(rendered.text, /Completed/);
 });
-test("D1: update text over 1,000 characters is rejected", () => {
-  assert.throws(() => h.normalizeCommissionUpdates([{ from:"artist", text:"x".repeat(1001) }], "In Progress", []), /1,000 characters/);
-});
 test("D1: recipient is read from the saved order; forged notification recipient is ignored", async () => {
   let captured;
   const db = { from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data:{ value:{ fromName:"Malkiaa Studio" } } }) }) }) }) };
@@ -67,8 +97,8 @@ test("D1: recipient is read from the saved order; forged notification recipient 
 });
 test("D1: HTML escapes client-visible message content", () => {
   const rendered = h.buildClientUpdateEmail(order, { ...baseUpdate, text:"<img src=x onerror=alert(1)>" }, "progress", "en");
-  assert.match(rendered.html, /&lt;img/);
-  assert.doesNotMatch(rendered.html, /onerror=/);
+  assert.doesNotMatch(rendered.html, /<img\b/i);
+  assert.match(rendered.html, /&lt;img src=x onerror=alert\(1\)&gt;/);
 });
 test("D1: only the fixed Track Order URL is linked", () => {
   const rendered = h.buildClientUpdateEmail(order, baseUpdate, "progress", "en");
@@ -119,6 +149,17 @@ test("D1: email has no prices, signed file URLs, internal notes or unrelated ord
 test("D1: global quota guard and order event limit are implemented in reservation SQL", () => {
   assert.match(migration, /status = 'sent'[\s\S]*status = 'queued'[\s\S]*created_at >= pg_catalog\.now\(\) - interval '24 hours'[\s\S]*v_global_count >= 80/);
   assert.match(migration, /where order_id = p_order_id[\s\S]*event_id is not null[\s\S]*created_at >= pg_catalog\.now\(\) - interval '24 hours'[\s\S]*v_order_count >= 5/);
+});
+test("D1: stale queued reservations can be reclaimed after five minutes", () => {
+  assert.match(migration, /v_existing\.status = 'queued'[\s\S]*v_existing\.created_at >= pg_catalog\.now\(\) - interval '5 minutes'[\s\S]*'IN_PROGRESS'/);
+  assert.match(migration, /status not in \('failed','queued'\)[\s\S]*created_at = pg_catalog\.now\(\)/);
+});
+test("D1: stale queued rows are excluded from global guard until reclaimed", () => {
+  assert.match(migration, /status = 'queued'[\s\S]*event_id is not null[\s\S]*created_at >= pg_catalog\.now\(\) - interval '5 minutes'/);
+  assert.match(migration, /set status = 'queued'[\s\S]*created_at = pg_catalog\.now\(\)/);
+});
+test("D1: retrying the same event does not consume another per-order slot", () => {
+  assert.match(migration, /event_id <> p_event_id[\s\S]*created_at >= pg_catalog\.now\(\) - interval '24 hours'/);
 });
 test("D1: mute is an owner-only action separate from commission state sync", () => {
   assert.match(source, /action === "set_client_updates_muted"/);

@@ -64,7 +64,8 @@ begin
         'attempts',v_existing.attempts
       );
     end if;
-    if v_existing.status = 'queued' then
+    if v_existing.status = 'queued'
+       and v_existing.created_at >= pg_catalog.now() - interval '5 minutes' then
       return pg_catalog.jsonb_build_object(
         'code','IN_PROGRESS',
         'notification_id',v_existing.id,
@@ -72,14 +73,18 @@ begin
         'attempts',v_existing.attempts
       );
     end if;
-    if v_existing.status <> 'failed' then
+    if v_existing.status not in ('failed','queued') then
       return pg_catalog.jsonb_build_object('code','INVALID_NOTIFICATION_STATE');
     end if;
+    -- Reclaim failed or stale queued rows (>5 minutes). Refresh created_at so
+    -- the reclaimed reservation is counted by the global queued-reservation guard.
+    -- The current event is excluded from the per-order new-event count below.
     update public.notifications
       set status = 'queued',
           message = 'Queued for delivery',
           error_code = null,
-          kind = p_kind
+          kind = p_kind,
+          created_at = pg_catalog.now()
       where id = v_existing.id;
     return pg_catalog.jsonb_build_object(
       'code','RESERVED',
@@ -93,6 +98,7 @@ begin
   from public.notifications
   where order_id = p_order_id
     and event_id is not null
+    and event_id <> p_event_id
     and created_at >= pg_catalog.now() - interval '24 hours';
 
   if v_order_count >= 5 then
@@ -102,12 +108,20 @@ begin
   -- Count already-sent notifications of every kind plus reserved update emails.
   -- This prevents concurrent reservations from bypassing the global safety margin.
   select (
-    count(*) filter (where status = 'sent') +
-    count(*) filter (where status = 'queued' and event_id is not null)
+    count(*) filter (
+      where status = 'sent'
+        and created_at >= pg_catalog.now() - interval '24 hours'
+    ) +
+    count(*) filter (
+      where status = 'queued'
+        and event_id is not null
+        and created_at >= pg_catalog.now() - interval '5 minutes'
+    )
   )::integer into v_global_count
   from public.notifications
-  where created_at >= pg_catalog.now() - interval '24 hours'
-    and (status = 'sent' or (status = 'queued' and event_id is not null));
+  where (status = 'sent' and created_at >= pg_catalog.now() - interval '24 hours')
+     or (status = 'queued' and event_id is not null
+         and created_at >= pg_catalog.now() - interval '5 minutes');
 
   if v_global_count >= 80 then
     return pg_catalog.jsonb_build_object('code','QUOTA_RESERVED');

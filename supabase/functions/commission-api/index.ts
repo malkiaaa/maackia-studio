@@ -693,7 +693,7 @@ const CLIENT_UPDATE_GLOBAL_SENT_LIMIT_24H = 80;
 // Indonesian email copy is prepared but blocked until the owner approves the draft.
 const CLIENT_UPDATE_INDONESIAN_TEMPLATE_APPROVED = false; // DRAFT, menunggu persetujuan pemilik
 
-function maskEmail(value) {
+function maskEmail(value: unknown): string {
   const email = clean(value, 254).toLowerCase();
   const parts = email.split("@");
   if (parts.length !== 2) return "hidden";
@@ -701,41 +701,72 @@ function maskEmail(value) {
   return (local.length > 1 ? local[0] + "***" : "*") + "@" + parts[1];
 }
 
-function normalizeCommissionUpdates(updates, currentStatus, existingUpdates = []) {
+function normalizeCommissionUpdates(
+  updates: any[],
+  currentStatus: string,
+  existingUpdates: any[] = [],
+): any[] {
   if (!Array.isArray(updates)) throw new Error("Tracking updates must be an array.");
   if (updates.length > 300) throw new Error("A commission can contain at most 300 tracking updates.");
   const existing = Array.isArray(existingUpdates) ? existingUpdates : [];
-  const byId = new Map(existing.filter((item) => item && typeof item.id === "string").map((item) => [item.id, item]));
-  const usedIds = new Set();
-  return updates.map((item) => {
-    if (!item || typeof item !== "object" || Array.isArray(item)) throw new Error("Every tracking update must be an object.");
+  const usedExisting = new Set<number>();
+  const usedIds = new Set<string>();
+
+  return updates.map((item: any) => {
+    if (!item || typeof item !== "object" || Array.isArray(item)) {
+      throw new Error("Every tracking update must be an object.");
+    }
     const from = clean(item.from, 20);
-    if (from !== "artist" && from !== "client") throw new Error("Tracking update sender must be artist or client.");
-    if (typeof item.text !== "string" || item.text.length > 1000) throw new Error("Tracking update text must be 1,000 characters or fewer.");
+    if (from !== "artist" && from !== "client") {
+      throw new Error("Tracking update sender must be artist or client.");
+    }
+    if (typeof item.text !== "string") throw new Error("Tracking update text must be a string.");
     const kind = item.kind === undefined || item.kind === null || item.kind === ""
       ? "manual"
       : clean(item.kind, 30);
     if (!CLIENT_UPDATE_EVENT_TYPES.has(kind)) throw new Error("Unknown tracking update kind.");
     const at = clean(item.at, 50) || new Date().toISOString();
-    const signature = JSON.stringify([at, from, item.text, kind]);
-    const stored = (typeof item.id === "string" ? byId.get(item.id) : null) ||
-      existing.find((candidate) => candidate && candidate.id && !usedIds.has(candidate.id) &&
-        JSON.stringify([clean(candidate.at, 50), clean(candidate.from, 20), candidate.text, candidate.kind || "manual"]) === signature) || null;
-    const id = stored?.id || crypto.randomUUID();
+
+    // Legacy records are matched by at/from/text, not by kind.
+    const matchesLegacy = (candidate: any) =>
+      candidate && clean(candidate.at, 50) === at &&
+      clean(candidate.from, 20) === from && candidate.text === item.text;
+    let storedIndex = existing.findIndex((candidate: any, index: number) =>
+      !usedExisting.has(index) && typeof item.id === "string" &&
+      candidate?.id === item.id);
+    if (storedIndex < 0) {
+      storedIndex = existing.findIndex((candidate: any, index: number) =>
+        !usedExisting.has(index) && matchesLegacy(candidate));
+    }
+    const stored = storedIndex >= 0 ? existing[storedIndex] : null;
+    if (storedIndex >= 0) usedExisting.add(storedIndex);
+
+    // Only genuinely new events are subject to the new 1,000-character limit.
+    if (!stored && item.text.length > 1000) {
+      throw new Error("New tracking update text must be 1,000 characters or fewer.");
+    }
+
+    const id = (stored && typeof stored.id === "string" && stored.id) || crypto.randomUUID();
+    if (usedIds.has(id)) throw new Error("Tracking update IDs must be unique.");
     usedIds.add(id);
+
+    // A legacy match without an ID gets an ID, but never a retroactive status snapshot.
     const statusAtTime = stored
-      ? (CLIENT_UPDATE_STATUSES.has(stored.statusAtTime) ? stored.statusAtTime : undefined)
+      ? (typeof stored.id === "string" && CLIENT_UPDATE_STATUSES.has(stored.statusAtTime)
+          ? stored.statusAtTime
+          : undefined)
       : currentStatus;
     if (statusAtTime !== undefined && !CLIENT_UPDATE_STATUSES.has(statusAtTime)) {
       throw new Error("Tracking update statusAtTime is invalid.");
     }
-    const normalized = { id, at, from, text: item.text, kind };
+
+    const normalized: any = { id, at, from, text: item.text, kind };
     if (statusAtTime) normalized.statusAtTime = statusAtTime;
     return normalized;
   });
 }
 
-function validateClientUpdateEvent(update, eventId, eventType) {
+function validateClientUpdateEvent(update: any, eventId: string, eventType: string): any {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(eventId || ""))) {
     throw new Error("A valid server-generated event ID is required.");
   }
@@ -755,7 +786,7 @@ function validateClientUpdateEvent(update, eventId, eventType) {
   return update;
 }
 
-function buildClientUpdateEmail(order, update, eventType, locale) {
+function buildClientUpdateEmail(order: any, update: any, eventType: string, locale: string): { subject: string; html: string; text: string; locale: string } {
   const language = locale === "id" ? "id" : "en";
   const id = commissionHeaderText(order?.id, 40);
   const service = commissionSafeDisplayText(order?.serviceTitle, 160) || "Commission";
@@ -831,7 +862,7 @@ function buildClientUpdateEmail(order, update, eventType, locale) {
   return { subject: commissionHeaderText(copy.subject, 240), html, text, locale: language };
 }
 
-async function sendClientUpdateEmail(db, order, update, eventType, locale, notification, delivery = deliverEmail) {
+async function sendClientUpdateEmail(db: any, order: any, update: any, eventType: string, locale: string, notification: any, delivery: typeof deliverEmail = deliverEmail): Promise<any> {
   if (locale === "id" && !CLIENT_UPDATE_INDONESIAN_TEMPLATE_APPROVED) {
     throw new Error("Indonesian update email copy is a draft pending owner approval.");
   }
