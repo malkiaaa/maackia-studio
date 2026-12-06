@@ -4560,9 +4560,14 @@ function EmailPanel() {
     try {
       const sb = await Store.client();
       if (!sb) throw new Error("Connect the Supabase project first.");
+      const { data: existingRow, error: readError } = await sb.from("app_settings")
+        .select("value").eq("key", "email_config").maybeSingle();
+      if (readError) throw new Error(readError.message);
+      const existingValue = existingRow?.value && typeof existingRow.value === "object" ? existingRow.value : {};
       const { error } = await sb.from("app_settings").upsert({
         key: "email_config",
         value: {
+          ...existingValue,
           ...savedCloudCfg,
           fromName: cfg.fromName.trim() || "Malkiaa Studio",
           replyTo: (cfg.replyTo || "").trim(),
