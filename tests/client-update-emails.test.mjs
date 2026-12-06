@@ -118,6 +118,15 @@ test("D1: finished_art rejects local paths and blob URLs", () => {
     finalFiles: [{ name:"blob.png", path:"incoming/0123456789abcdef0123456789abcdef", url:"blob:https://example.test/local" }]
   }), /permanent Storage/);
 });
+test("D1: notify_update rejects unfinished finished_art with HTTP 409 before reservation", () => {
+  const actionStart = source.indexOf('if (action === "notify_update")');
+  const errorIndex = source.indexOf('code: "FINISHED_ART_FILES_NOT_READY"', actionStart);
+  const reservationIndex = source.indexOf("reserve_client_update_notification", actionStart);
+  assert.ok(actionStart >= 0 && errorIndex > actionStart && reservationIndex > errorIndex);
+  assert.match(source.slice(actionStart, reservationIndex), /Every Finished Art file must be uploaded to permanent Storage/);
+  assert.match(source.slice(actionStart, reservationIndex), /FINISHED_ART_FILES_NOT_READY[\s\S]*?409/);
+  assert.match(source, /\.select\("id,updates,finalFiles"\)/);
+});
 test("D1: non-finished_art events are unaffected by final-file readiness", () => {
   assert.equal(h.validateClientUpdateFilesForEvent("progress", { finalFiles:[] }), undefined);
   assert.equal(h.validateClientUpdateFilesForEvent("manual", {}), undefined);
