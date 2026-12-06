@@ -9,12 +9,6 @@
   const systemDark = !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
   const initial = valid(stored) ? stored : (valid(existing) ? existing : (systemDark ? "dark" : "light"));
   root.setAttribute("data-theme", initial);
-  const persist = () => {
-    const selected = root.getAttribute("data-theme");
-    if (!valid(selected)) return;
-    try { localStorage.setItem(storageKey, selected); } catch (error) {}
-  };
-  new MutationObserver(persist).observe(root, { attributes: true, attributeFilter: ["data-theme"] });
   window.addEventListener("storage", (event) => {
     if (event.key === storageKey && valid(event.newValue)) root.setAttribute("data-theme", event.newValue);
   });
@@ -3036,6 +3030,7 @@ function TopBar({ route, go, query, setQuery, lang, setLang, resultCount = 0 }) 
   const toggleTheme = () => {
     const next = theme === "dark" ? "light" : "dark";
     document.documentElement.setAttribute("data-theme", next);
+    try { localStorage.setItem("malkiaa-theme", next); } catch (error) {}
     setTheme(next);
   };
   const onChange = (v) => { setQuery(v); if (v.trim() && route !== "gallery") go("gallery"); };
