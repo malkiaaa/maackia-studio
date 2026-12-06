@@ -2755,8 +2755,8 @@ function MobileChrome({ route, go, openGate, creatorOn, lang }) {
 function TopBar({ route, go, query, setQuery, lang, setLang, resultCount = 0 }) {
   const onChange = (v) => { setQuery(v); if (v.trim() && route !== "gallery") go("gallery"); };
   const tabs = lang === "id"
-    ? [["gallery", "Galeri"], ["commission", "Harga"], ["terms", "Ketentuan"], ["workflow", "Alur Pengerjaan"], ["board", "Jadwal Pengerjaan"], ["contact", "Kontak"]]
-    : [["gallery", "Gallery"], ["commission", "Prices"], ["terms", "Terms"], ["workflow", "Workflow"], ["board", "Work Schedule"], ["contact", "Contact"]];
+    ? [["gallery", "Galeri"], ["services", "Layanan"], ["terms", "Ketentuan"], ["workflow", "Alur Pengerjaan"], ["board", "Jadwal Pengerjaan"], ["contact", "Kontak"]]
+    : [["gallery", "Gallery"], ["services", "Services"], ["terms", "Terms"], ["workflow", "Workflow"], ["board", "Work Schedule"], ["contact", "Contact"]];
   return (
     <div className="top">
       <div className="search" role="search">
@@ -2770,7 +2770,7 @@ function TopBar({ route, go, query, setQuery, lang, setLang, resultCount = 0 }) 
       </div>
       <nav className="quick" aria-label="Quick navigation">
         {tabs.map(([id, l]) => (
-          <button key={id} className="quick-tab" aria-pressed={route === id} onClick={() => go(id)}>{l}</button>
+          <button key={id} className="quick-tab" aria-pressed={id === "services" ? route === "services" || route.startsWith("service-") : route === id} onClick={() => go(id)}>{l}</button>
         ))}
       </nav>
       {route !== "creator" && <div role="group" aria-label="Site language" style={{ display: "flex", gap: 4, flex: "0 0 auto", marginLeft: 8 }}>
