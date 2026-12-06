@@ -157,6 +157,9 @@ test("D1: stale queued reservations can be reclaimed after five minutes", () => 
 test("D1: stale queued rows are excluded from global guard until reclaimed", () => {
   assert.match(migration, /status = 'queued'[\s\S]*event_id is not null[\s\S]*created_at >= pg_catalog\.now\(\) - interval '5 minutes'/);
   assert.match(migration, /set status = 'queued'[\s\S]*created_at = pg_catalog\.now\(\)/);
+  const existingEventBranch = migration.slice(migration.indexOf("if found then"), migration.indexOf("select count(*)::integer into v_order_count"));
+  assert.match(existingEventBranch, /v_global_count >= 80/);
+  assert.ok(existingEventBranch.indexOf("v_global_count >= 80") < existingEventBranch.indexOf("update public.notifications"));
 });
 test("D1: retrying the same event does not consume another per-order slot", () => {
   assert.match(migration, /event_id <> p_event_id[\s\S]*created_at >= pg_catalog\.now\(\) - interval '24 hours'/);

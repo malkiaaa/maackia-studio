@@ -76,6 +76,30 @@ begin
     if v_existing.status not in ('failed','queued') then
       return pg_catalog.jsonb_build_object('code','INVALID_NOTIFICATION_STATE');
     end if;
+
+    -- Retries/reclaims still pass through the global safety guard. Stale queued
+    -- rows and failed rows are excluded from the live-reservation count until
+    -- they are reclaimed; a reclaimed row is refreshed below and counted again.
+    select (
+      count(*) filter (
+        where status = 'sent'
+          and created_at >= pg_catalog.now() - interval '24 hours'
+      ) +
+      count(*) filter (
+        where status = 'queued'
+          and event_id is not null
+          and created_at >= pg_catalog.now() - interval '5 minutes'
+      )
+    )::integer into v_global_count
+    from public.notifications
+    where (status = 'sent' and created_at >= pg_catalog.now() - interval '24 hours')
+       or (status = 'queued' and event_id is not null
+           and created_at >= pg_catalog.now() - interval '5 minutes');
+
+    if v_global_count >= 80 then
+      return pg_catalog.jsonb_build_object('code','QUOTA_RESERVED');
+    end if;
+
     -- Reclaim failed or stale queued rows (>5 minutes). Refresh created_at so
     -- the reclaimed reservation is counted by the global queued-reservation guard.
     -- The current event is excluded from the per-order new-event count below.
