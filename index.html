@@ -1772,6 +1772,163 @@ const ss = {
 const safeUrl = (u) => (/^https?:\/\//i.test((u || "").trim()) ? u.trim() : "");
 const safeImg = (u) => { u = (u || "").trim(); return /^(https:\/\/|\/_blob\/|data:image\/(png|jpeg|webp|gif);base64,)/i.test(u) ? u : ""; };
 
+/* GIF/video rendering only. Upload limits and poster extraction are reserved for Phase 3. */
+const MEDIA_GIF_MAX_BYTES = 4 * 1024 * 1024;
+const MEDIA_VIDEO_MAX_BYTES = 6 * 1024 * 1024;
+const MEDIA_VIDEO_MAX_DURATION_SECONDS = 15;
+function normalizeMedia(value) {
+  const item = typeof value === "string" ? { url: value } : (value && typeof value === "object" && !Array.isArray(value) ? value : {});
+  const url = typeof item.url === "string" ? item.url.trim() : "";
+  const declared = String(item.mediaType || "").toLowerCase();
+  let type = ["image", "gif", "video"].includes(declared) ? declared : "";
+  if (!type) {
+    const path = url.split(/[?#]/)[0].toLowerCase();
+    if (/\.gif$/.test(path)) type = "gif";
+    else if (/\.(mp4|webm)$/.test(path)) type = "video";
+    else if (/\.(webp|png|jpe?g)$/.test(path)) type = "image";
+    else type = "image";
+  }
+  return { url, type, poster: typeof item.poster === "string" ? item.poster.trim() : "", alt: typeof item.alt === "string" ? item.alt : "" };
+}
+function safeMedia(value) {
+  const media = normalizeMedia(value);
+  if (media.type === "image") return safeImg(media.url);
+  if (media.type === "gif" && (typeof value === "string" || (value && typeof value === "object" && !value.mediaType && !value.type))) return safeImg(media.url);
+  if (!media.url || !/^https:\/\//i.test(media.url)) return "";
+  try {
+    const target = new URL(media.url), cfg = getSbCfg(), project = cfg && cfg.url ? new URL(cfg.url) : null;
+    if (!project || target.protocol !== "https:" || target.origin !== project.origin ||
+        !target.pathname.startsWith("/storage/v1/object/public/site-media/")) return "";
+    const path = target.pathname.toLowerCase();
+    if (media.type === "gif" && !/\.gif$/.test(path)) return "";
+    if (media.type === "video" && !/\.(mp4|webm)$/.test(path)) return "";
+    return target.href;
+  } catch (error) { return ""; }
+}
+function safeMediaPoster(value) {
+  const url = typeof value === "string" ? value.trim() : "";
+  if (!url || !/^https:\/\//i.test(url)) return "";
+  try {
+    const target = new URL(url), cfg = getSbCfg(), project = cfg && cfg.url ? new URL(cfg.url) : null;
+    if (!project || target.protocol !== "https:" || target.origin !== project.origin ||
+        !target.pathname.startsWith("/storage/v1/object/public/site-media/") ||
+        !/\.(webp|png|jpe?g)$/.test(target.pathname.toLowerCase())) return "";
+    return target.href;
+  } catch (error) { return ""; }
+}
+let MEDIA_ACTIVE_VIDEO = null;
+function stopActiveMedia(except) {
+  if (MEDIA_ACTIVE_VIDEO && MEDIA_ACTIVE_VIDEO !== except) {
+    try { MEDIA_ACTIVE_VIDEO.pause(); } catch (error) {}
+    MEDIA_ACTIVE_VIDEO = null;
+  }
+}
+function MediaView({ value, alt, loading, className, style, onError, controls = false, lang = "id", onPlaybackChange, imgProps = {} }) {
+  const media = normalizeMedia(value);
+  if (media.type === "image") {
+    const src = safeImg(media.url);
+    if (!src) return null;
+    return <img src={src} alt={alt !== undefined ? alt : media.alt} loading={loading} className={className} style={style} onError={onError} {...imgProps} />;
+  }
+  return <MediaMotion media={media} alt={alt !== undefined ? alt : media.alt} loading={loading} className={className} style={style} onError={onError} controls={controls} lang={lang} onPlaybackChange={onPlaybackChange} />;
+}
+function MediaMotion({ media, alt, loading = "lazy", className, style, onError, controls, lang, onPlaybackChange }) {
+  const rootRef = useRef(null), videoRef = useRef(null);
+  const [near, setNear] = useState(false), [visible, setVisible] = useState(false), [activated, setActivated] = useState(false), [failed, setFailed] = useState(false);
+  const [reduced, setReduced] = useState(false), [saveData, setSaveData] = useState(false);
+  const source = safeMedia(media), poster = safeMediaPoster(media.poster), manual = reduced || saveData;
+  const text = lang === "id" ? { unavailable: "Media tidak tersedia", play: "Putar media" } : { unavailable: "Media unavailable", play: "Play media" };
+  const report = (busy) => { if (onPlaybackChange) onPlaybackChange(!!busy); };
+  useEffect(() => {
+    const motion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)");
+    const connection = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+    const update = () => setReduced(!!(motion && motion.matches));
+    const updateData = () => setSaveData(!!(connection && connection.saveData));
+    update(); updateData();
+    if (motion) { if (motion.addEventListener) motion.addEventListener("change", update); else if (motion.addListener) motion.addListener(update); }
+    if (connection && connection.addEventListener) connection.addEventListener("change", updateData);
+    return () => {
+      if (motion) { if (motion.removeEventListener) motion.removeEventListener("change", update); else if (motion.removeListener) motion.removeListener(update); }
+      if (connection && connection.removeEventListener) connection.removeEventListener("change", updateData);
+    };
+  }, []);
+  useEffect(() => {
+    const node = rootRef.current;
+    if (!node) return;
+    if (!("IntersectionObserver" in window)) { setNear(true); setVisible(true); return; }
+    const nearObserver = new IntersectionObserver((entries) => entries.forEach((entry) => setNear(!!entry.isIntersecting)),
+      { rootMargin: "240px 0px", threshold: 0 });
+    const visibleObserver = new IntersectionObserver((entries) => entries.forEach((entry) => setVisible(!!entry.isIntersecting && entry.intersectionRatio >= 0.45)),
+      { rootMargin: "0px", threshold: 0.45 });
+    nearObserver.observe(node);
+    if (media.type === "video") visibleObserver.observe(node);
+    return () => { nearObserver.disconnect(); visibleObserver.disconnect(); };
+  }, [media.type]);
+  useEffect(() => {
+    if (media.type !== "video") return;
+    const video = videoRef.current;
+    if (!video) return;
+    if (document.hidden || !visible) { video.pause(); return; }
+    if (manual && !activated) { video.pause(); return; }
+    if (activated || !source) return;
+    const attempt = video.play();
+    if (attempt && typeof attempt.catch === "function") attempt.catch(() => setFailed(true));
+  }, [media.type, near, visible, manual, activated, source]);
+  useEffect(() => {
+    const onVisibility = () => {
+      const video = videoRef.current;
+      if (!video) return;
+      if (document.hidden) video.pause();
+      else if (visible && !manual && !activated) {
+        const attempt = video.play();
+        if (attempt && typeof attempt.catch === "function") attempt.catch(() => setFailed(true));
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, [visible, manual, activated]);
+  useEffect(() => () => {
+    const video = videoRef.current;
+    if (video) { video.pause(); if (MEDIA_ACTIVE_VIDEO === video) MEDIA_ACTIVE_VIDEO = null; }
+    report(false);
+  }, []);
+  const activate = () => {
+    if (!source) { setFailed(true); return; }
+    setNear(true);
+    setVisible(true);
+    setActivated(true);
+    if (media.type === "video" && videoRef.current) {
+      const video = videoRef.current;
+      video.src = source; video.load();
+      const attempt = video.play();
+      if (attempt && typeof attempt.catch === "function") attempt.catch(() => setFailed(true));
+    }
+  };
+  if (!source || failed) return <div ref={rootRef} className={"media-view media-view--placeholder " + (className || "")} style={style} role="img" aria-label={text.unavailable}><span>{text.unavailable}</span></div>;
+  if (media.type === "gif") {
+    const showManual = manual && !activated, src = near && !showManual ? source : (activated ? source : "");
+    return <div ref={rootRef} className={"media-view media-view--gif " + (className || "")} style={style} onClick={(event) => event.stopPropagation()}>
+      {src ? <img src={src} alt={alt || ""} loading={loading || "lazy"} onError={(event) => { setFailed(true); if (onError) onError(event); }} /> :
+        poster && near ? <img src={poster} alt={alt || ""} loading="lazy" /> : <div className="media-view-placeholder" aria-hidden="true"><span>{text.unavailable}</span></div>}
+      {showManual && <button type="button" className="media-view-play" onClick={activate} aria-label={text.play}><span aria-hidden="true">▶</span></button>}
+    </div>;
+  }
+  const showManual = manual && !activated;
+  return <div ref={rootRef} className={"media-view media-view--video " + (className || "")} style={style} onClick={(event) => event.stopPropagation()}>
+    {showManual && !poster && <div className="media-view-placeholder"><span>{text.unavailable}</span></div>}
+    <video ref={videoRef} src={(near && !manual) || activated ? source : undefined} muted loop playsInline preload={(near && !manual) || activated ? "metadata" : "none"} poster={near ? poster || undefined : undefined}
+      controls={controls || (manual && activated)} autoPlay={!manual && visible && !document.hidden} aria-label={alt || (lang === "id" ? "Video karya" : "Artwork video")}
+      onLoadStart={() => report(true)}
+      onLoadedMetadata={() => { if (!visible) report(false); }}
+      onPlay={(event) => { const video = event.currentTarget; stopActiveMedia(video); MEDIA_ACTIVE_VIDEO = video; report(true); }}
+      onPause={(event) => { if (MEDIA_ACTIVE_VIDEO === event.currentTarget) MEDIA_ACTIVE_VIDEO = null; report(false); }}
+      onError={() => { setFailed(true); report(false); if (onError) onError(); }}
+      style={showManual && !poster ? { display: "none" } : (style || { display: "block", width: "100%", height: "100%", objectFit: "cover" })} />
+    {showManual && <button type="button" className="media-view-play" onClick={activate} aria-label={text.play}><span aria-hidden="true">▶</span></button>}
+  </div>;
+}
+
+
 /* ADOPTABLES PURE LOGIC START */
 function safeAdoptableClaimUrl(input) {
   const value = String(input || "").trim();
@@ -2603,8 +2760,12 @@ function StatusPill({ status }) {
   const k = status.toLowerCase();
   return <span className={"pill " + k}><span className={"dot " + k} />{status}</span>;
 }
-function Art({ art, i, onOpen, ratio = "" }) {
-  const img = <img src={artSrc(art, i)} alt={art.title} loading="lazy" onError={(e) => { e.currentTarget.src = placeholder(i, catLabel(art.category)); }} />;
+function Art({ art, i, onOpen, ratio = "", controls = false }) {
+  const media = normalizeMedia(art.image);
+  const value = media.type === "image" ? artSrc({ ...art, image: media.url }, i) : art.image;
+  const img = <MediaView key={art.id || media.url} value={value} alt={art.title} loading="lazy" controls={controls}
+    onError={(e) => { if (e && e.currentTarget && e.currentTarget.tagName === "IMG") e.currentTarget.src = placeholder(i, catLabel(art.category)); }} />;
+  if (onOpen && media.type !== "image") return <div className={"art " + ratio}>{img}<button type="button" className="art-open-hitarea" onClick={() => onOpen(art.id)} aria-label={"Open " + art.title} /></div>;
   return onOpen
     ? <button className={"art " + ratio} onClick={() => onOpen(art.id)} aria-label={"Open " + art.title}>{img}</button>
     : <div className={"art " + ratio}>{img}</div>;
@@ -2783,13 +2944,17 @@ function TopBar({ route, go, query, setQuery, lang, setLang, resultCount = 0 }) 
 
 /* ============================================================ visitor pages (read-only) */
 function FeaturedArtworkCarousel({ items }) {
-  const slides = (Array.isArray(items) ? items : []).filter((item) => safeImg(item.url));
+  const slides = (Array.isArray(items) ? items : []).filter((item) => {
+    const media = normalizeMedia(item);
+    return media.type === "image" ? !!safeImg(media.url) : !!safeMedia(item);
+  });
   const count = slides.length;
   const [index, setIndex] = useState(1);
   const [paused, setPaused] = useState(false);
   const [visible, setVisible] = useState(!document.hidden);
   const [reducedMotion, setReducedMotion] = useState(false);
   const [instant, setInstant] = useState(false);
+  const [videoBusy, setVideoBusy] = useState(false);
   const pointerStart = useRef(null);
 
   useEffect(() => {
@@ -2816,10 +2981,11 @@ function FeaturedArtworkCarousel({ items }) {
   }, []);
 
   useEffect(() => {
-    if (count < 2 || paused || !visible || reducedMotion) return;
+    if (count < 2 || paused || !visible || reducedMotion || videoBusy) return;
     const timer = window.setInterval(() => setIndex((current) => current + 1), 4000);
     return () => window.clearInterval(timer);
-  }, [count, paused, visible, reducedMotion]);
+  }, [count, paused, visible, reducedMotion, videoBusy]);
+  useEffect(() => { setVideoBusy(false); }, [index]);
 
   const next = () => { if (count > 1) setIndex((current) => Math.min(count + 1, current + 1)); };
   const previous = () => { if (count > 1) setIndex((current) => Math.max(0, current - 1)); };
@@ -2867,7 +3033,7 @@ function FeaturedArtworkCarousel({ items }) {
             const caption = String(item.title || item.alt || "").trim();
             const isRawFilename = /^(?:\d{7,}|(?:IMG|DSC|PXL|Screenshot|FB_IMG|WP)[ _-]?\d{4,})$/i.test(caption);
             return <div className="featured-artwork-slide" key={(item.id || item.url) + "-" + i}>
-              <img src={safeImg(item.url)} alt={item.title || (!isRawFilename && item.alt) || "Featured artwork " + (((i - 1 + count) % count) + 1)} loading={i === (count > 1 ? 1 : 0) ? "eager" : "lazy"} decoding="async" draggable="false" />
+              <MediaView value={item} alt={item.title || (!isRawFilename && item.alt) || "Featured artwork " + (((i - 1 + count) % count) + 1)} loading={i === (count > 1 ? 1 : 0) ? "eager" : "lazy"} imgProps={{ decoding: "async", draggable: false }} onPlaybackChange={i === index ? setVideoBusy : undefined} />
               {caption && !isRawFilename && <div className="featured-artwork-caption">{caption}</div>}
             </div>;
           })}
@@ -2882,7 +3048,7 @@ function FeaturedArtworkCarousel({ items }) {
 
 function Home({ go, open }) {
   const w = CONFIG.appearance.widgets;
-  const latest = CONFIG.artworks.filter((art) => safeImg(art.image)).slice(0, 8);
+  const latest = CONFIG.artworks.filter((art) => !!safeMedia(art.image)).slice(0, 8);
   const st = CONFIG.commissionStatus;
   const stMsg = { OPEN: T("st_OPEN"), LIMITED: T("st_LIMITED"), CLOSED: T("st_CLOSED") }[st];
   // One canonical image: the About profile card is also the Home dashboard banner.
@@ -3181,7 +3347,7 @@ function Lightbox({ id, close, step }) {
     <div className="modal" onClick={close} role="dialog" aria-modal="true" aria-label={art.title}>
       <div className="modal-box" onClick={(e) => e.stopPropagation()}>
         <button className="xbtn" onClick={close} aria-label="Close"><Icon name="x" /></button>
-        <Art art={art} i={idx} />
+        <Art art={art} i={idx} controls />
         <div className="modal-info">
           <span className="tag" style={{ alignSelf: "flex-start" }}>{catLabel(art.category)}</span>
           <h2 style={{ fontSize: "1.6rem" }}>{art.title}</h2>
@@ -3414,7 +3580,10 @@ function AdoptableGallery({ images, title, lang }) {
   const [active, setActive] = useState(0);
   const [failed, setFailed] = useState({});
   const [zoom, setZoom] = useState(false);
-  const urls = (Array.isArray(images) ? images : []).map(safeImg).filter(Boolean).slice(0, 6);
+  const urls = (Array.isArray(images) ? images : []).map((value) => {
+    const media = normalizeMedia(value);
+    return safeMedia(value) ? media : null;
+  }).filter(Boolean).slice(0, 6);
   const jump = (index) => {
     const el = track.current;
     const next = Math.max(0, Math.min(urls.length - 1, index));
@@ -3439,11 +3608,16 @@ function AdoptableGallery({ images, title, lang }) {
     <section className="adoptable-gallery" aria-label={lang === "id" ? "Galeri gambar" : "Image gallery"}>
       <div className="adoptable-gallery-head"><b>{lang === "id" ? "Galeri" : "Gallery"}</b><small>{active + 1} / {urls.length}</small></div>
       <div className="adoptable-gallery-track" ref={track} onScroll={sync}>
-        {urls.map((url, index) => <div className="adoptable-gallery-slide" key={url + index}>
+        {urls.map((media, index) => <div className="adoptable-gallery-slide" key={media.url + index}>
           {failed[index] ? <div className="adoptable-image-placeholder is-visible"><span>{lang === "id" ? "Gambar tidak tersedia" : "Image unavailable"}</span></div>
-            : <button type="button" className="adoptable-gallery-zoom" onClick={() => { setActive(index); setZoom(true); }} aria-label={lang === "id" ? "Perbesar gambar" : "Enlarge image"}>
-              <img src={url} alt={title + " " + (index + 1)} loading="lazy" onError={() => setFailed((state) => ({ ...state, [index]: true }))} />
-            </button>}
+            : media.type === "image"
+              ? <button type="button" className="adoptable-gallery-zoom" onClick={() => { setActive(index); setZoom(true); }} aria-label={lang === "id" ? "Perbesar gambar" : "Enlarge image"}>
+                  <MediaView value={media} alt={title + " " + (index + 1)} loading="lazy" onError={() => setFailed((state) => ({ ...state, [index]: true }))} />
+                </button>
+              : <div className="adoptable-gallery-motion">
+                  <MediaView value={media} alt={title + " " + (index + 1)} loading="lazy" lang={lang} onError={() => setFailed((state) => ({ ...state, [index]: true }))} />
+                  <button type="button" className="adoptable-gallery-motion-zoom" onClick={() => { setActive(index); setZoom(true); }} aria-label={lang === "id" ? "Perbesar media" : "Enlarge media"}>＋</button>
+                </div>}
         </div>)}
       </div>
       {urls.length > 1 && <div className="adoptable-gallery-controls">
@@ -3454,7 +3628,7 @@ function AdoptableGallery({ images, title, lang }) {
       {zoom && <div className="adoptable-lightbox" role="dialog" aria-modal="true" aria-label={lang === "id" ? "Perbesar gambar" : "Image preview"} onClick={() => setZoom(false)}>
         <button type="button" className="adoptable-lightbox-close" onClick={() => setZoom(false)} aria-label={lang === "id" ? "Tutup" : "Close"}>×</button>
         {failed[active] ? <div className="adoptable-image-placeholder is-visible"><span>{lang === "id" ? "Gambar tidak tersedia" : "Image unavailable"}</span></div>
-          : <img src={current} alt={title} onError={() => setFailed((state) => ({ ...state, [active]: true }))} />}
+          : <div onClick={(event) => event.stopPropagation()}><MediaView key={current.url} value={current} alt={title} controls lang={lang} onError={() => setFailed((state) => ({ ...state, [active]: true }))} /></div>}
       </div>}
     </section>
   );
@@ -4780,7 +4954,7 @@ function BuilderBlockView({ block, editing, selected, change }) {
   const text=block.content||"";
   const items=Array.isArray(block.items)?block.items:[];
   const safeAudio=safeUrl(block.url);
-  const image=(src,alt)=>safeImg(src)?<img src={safeImg(src)} alt={alt||""} style={{display:"block",width:"100%",height:"auto",maxHeight:720,objectFit:"cover",borderRadius:style.borderRadius}}/>:null;
+  const image=(src,alt)=><MediaView value={src} alt={alt||""} style={{display:"block",width:"100%",height:"auto",maxHeight:720,objectFit:"cover",borderRadius:style.borderRadius}}/>;
   if(block.type==="divider")return <hr style={{border:0,borderTop:"1px solid var(--line)",margin:"12px 0"}}/>;
   if(block.type==="spacer")return <div style={{height:Math.max(8,Number(block.padding)||32)}}/>;
   if(block.type==="image")return <div style={style}>{image(block.image,block.title)}</div>;
@@ -5288,15 +5462,18 @@ function Services({ go, lang }) {
 }
 function ServiceGallery({ images, title }) {
   const track = useRef(null), [active, setActive] = useState(0);
-  const urls = (images || []).map((v) => typeof v === "string" ? safeImg(v) : safeImg(v && v.url)).filter(Boolean);
+  const urls = (images || []).map((value) => {
+    const media = normalizeMedia(value);
+    return safeMedia(value) ? media : null;
+  }).filter(Boolean);
   const jump = (index) => { const el = track.current; if (!el) return; const next = Math.max(0, Math.min(urls.length - 1, index)); el.scrollTo({ left: next * el.clientWidth, behavior: "smooth" }); setActive(next); };
   const sync = () => { const el = track.current; if (el && el.clientWidth) setActive(Math.max(0, Math.min(urls.length - 1, Math.round(el.scrollLeft / el.clientWidth)))); };
   if (!urls.length) return <section className="card span-12"><h2 style={{ marginBottom: 12 }}>Preview gallery</h2><div className="service-gallery-empty">No gallery images added yet.</div></section>;
   return <section className="card span-12"><div className="card-head"><h2>Preview gallery</h2><small className="muted">{active + 1} / {urls.length}</small></div>
-    <div className="service-gallery"><div className="service-gallery-main"><div className="service-gallery-track" ref={track} onScroll={sync}>{urls.map((url, i) => <div className="service-gallery-slide" key={url + i}><img src={url} alt={title + " preview " + (i + 1)} loading={i > 1 ? "lazy" : "eager"} /></div>)}</div>
+    <div className="service-gallery"><div className="service-gallery-main"><div className="service-gallery-track" ref={track} onScroll={sync}>{urls.map((media, i) => <div className="service-gallery-slide" key={media.url + i}><MediaView value={media} alt={title + " preview " + (i + 1)} loading={i > 1 ? "lazy" : "eager"} controls /></div>)}</div>
       {urls.length > 1 && <div className="service-gallery-nav"><button type="button" onClick={() => jump(active - 1)} aria-label="Previous image">‹</button><button type="button" onClick={() => jump(active + 1)} aria-label="Next image">›</button></div>}
     </div>
-    {urls.length > 1 && <><div className="service-gallery-dots">{urls.map((_, i) => <button key={i} type="button" aria-label={"Go to image " + (i + 1)} aria-current={active === i} onClick={() => jump(i)} />)}</div><div className="service-gallery-thumbs">{urls.map((url, i) => <button key={url + i} type="button" aria-label={"Show image " + (i + 1)} aria-pressed={active === i} onClick={() => jump(i)}><img src={url} alt="" loading="lazy" /></button>)}</div></>}
+    {urls.length > 1 && <><div className="service-gallery-dots">{urls.map((_, i) => <button key={i} type="button" aria-label={"Go to image " + (i + 1)} aria-current={active === i} onClick={() => jump(i)} />)}</div><div className="service-gallery-thumbs">{urls.map((media, i) => <button key={media.url + i} type="button" aria-label={"Show image " + (i + 1)} aria-pressed={active === i} onClick={() => jump(i)}>{media.type === "image" ? <MediaView value={media} alt="" loading="lazy" /> : safeMediaPoster(media.poster) ? <img src={safeMediaPoster(media.poster)} alt="" loading="lazy" /> : <span className="media-view-placeholder">Media preview</span>}</button>)}</div></>}
     </div>
   </section>;
 }
@@ -5304,7 +5481,7 @@ function ServiceDetail({ id, go, lang }) {
   const s = CONFIG.services.find((a) => a.id === id); const [ok, setOk] = useState(false);
   if (!s) return <div className="page"><PageHead crumb="SERVICE" title="Service not found" /><Btn onClick={() => go("services")}>Back to services</Btn></div>;
   const x = X(s), sp = startPrice(s), av = safeImg(CONFIG.profile.avatar);
-  const fallbackGallery = CONFIG.artworks.filter((a) => a.category === s.category && safeImg(a.image)).slice(0, 4).map((a) => a.image);
+  const fallbackGallery = CONFIG.artworks.filter((a) => a.category === s.category && safeMedia(a.image)).slice(0, 4).map((a) => a.image);
   const gallery = (s.gallery || []).length ? s.gallery : (s.image ? [s.image, ...fallbackGallery.filter((u) => u !== s.image)] : fallbackGallery);
   const terms = (CONFIG.terms.en || []), bookingUrl = safeUrl(s.orderUrl);
   return (
@@ -6301,6 +6478,22 @@ function App() {
 ReactDOM.createRoot(document.getElementById("root")).render(<App />);
 </script>
 
+
+<style id="media-view-css">
+.media-view{position:relative;display:block;width:100%;height:100%;min-width:0;overflow:hidden;background:var(--powder)}
+.media-view>img,.media-view>video{display:block;width:100%;height:100%;object-fit:cover}
+.media-view--placeholder,.media-view-placeholder{display:grid;place-items:center;min-height:110px;padding:16px;background:var(--powder);color:var(--muted);text-align:center;font-size:.82rem;font-weight:800}
+.media-view-play{position:absolute;z-index:4;left:50%;top:50%;transform:translate(-50%,-50%);width:52px;height:52px;min-width:44px;min-height:44px;border:0;border-radius:50%;background:rgba(30,54,64,.88);color:#fff;font-size:1.2rem;display:grid;place-items:center;cursor:pointer;box-shadow:0 4px 18px rgba(0,0,0,.22)}
+.media-view-play:focus-visible{outline:3px solid var(--cyan);outline-offset:3px}
+.art-open-hitarea{position:absolute;inset:0;z-index:1;width:100%;height:100%;border:0;background:transparent;cursor:zoom-in}
+.art>.media-view{z-index:2;pointer-events:none}
+.art>.media-view .media-view-play{pointer-events:auto}
+.adoptable-gallery-motion{position:relative;width:100%;height:100%;min-height:180px}
+.adoptable-gallery-motion-zoom{position:absolute;z-index:5;right:8px;bottom:8px;width:44px;height:44px;border:0;border-radius:50%;background:rgba(30,54,64,.85);color:#fff;font-size:1.3rem;cursor:pointer}
+.adoptable-lightbox .media-view{width:min(92vw,1100px);height:min(84vh,850px);min-height:180px}
+.adoptable-lightbox .media-view>img,.adoptable-lightbox .media-view>video{object-fit:contain}
+@media(prefers-reduced-motion:reduce){.media-view-play{transition:none!important}}
+</style>
 </body></html>
 /* Thin hero card outline: white in light theme, black in dark theme. */
 :root{--hero-card-outline:#FFFFFF}
