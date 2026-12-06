@@ -4568,7 +4568,6 @@ function EmailPanel() {
         key: "email_config",
         value: {
           ...existingValue,
-          ...savedCloudCfg,
           fromName: cfg.fromName.trim() || "Malkiaa Studio",
           replyTo: (cfg.replyTo || "").trim(),
         },
@@ -6128,15 +6127,28 @@ function OrderDetail({ o, onBack, onSaved }) {
           <section className="modal" style={{ width: "min(560px, calc(100vw - 28px))" }}>
             <div className="card-head"><h3>Email preview</h3><button className="btn ghost sm" onClick={() => setEmailPreview(null)}>Close</button></div>
             <p><b>To:</b> {f.email}</p>
-            <p><b>Subject:</b> An update on your commission · {d.id}</p>
+            <p><b>Subject:</b> Update on your commission ({d.id}) - Malkiaa Studio</p>
             <div className="card" style={{ margin: "12px 0", padding: 14, background: "var(--powder)" }}>
-              <p>Hello {f.name || "there"},</p>
-              <p style={{ marginTop: 8 }}>{emailPreview.text}</p>
-              <p style={{ marginTop: 8 }}>You can view your order progress here:</p>
-              <a href="https://maackia-studio.vercel.app/#track" target="_blank" rel="noreferrer">Track your commission</a>
-              <p style={{ marginTop: 12 }}>Malkiaa Studio</p>
+              <b>MALKIAA STUDIO</b>
+              <h3 style={{ margin: "14px 0" }}>Your commission has an update</h3>
+              <p>Hi {f.name || "Client"},</p>
+              <p style={{ marginTop: 8 }}>{({
+                proposal: "Your commission proposal is ready to review.",
+                progress: "There is a new progress update for your commission.",
+                status: "Your commission status at that time was: " + emailPreview.statusAtTime + ".",
+                finished_art: "Your finished artwork is ready.",
+                manual: "There is a new update to your commission."
+              })[emailPreview.kind] || "There is a new update to your commission."}</p>
+              {emailPreview.text && <p style={{ marginTop: 8, whiteSpace: "pre-wrap" }}>{emailPreview.text}</p>}
+              <div style={{ marginTop: 12, padding: 10, background: "#fff", border: "1px solid var(--line)", borderRadius: 10 }}>
+                <p><b>Request ID:</b> {d.id}</p>
+                <p><b>Service:</b> {d.serviceTitle}</p>
+                <p><b>Status at the time:</b> {emailPreview.statusAtTime}</p>
+              </div>
+              <p style={{ marginTop: 14, textAlign: "center" }}><a href="https://maackia-studio.vercel.app/#track" target="_blank" rel="noreferrer">Track your order</a></p>
+              <p style={{ marginTop: 12, textAlign: "center", fontSize: ".8rem" }}>Malkiaa Studio · Commission updates</p>
             </div>
-            <p className="muted" style={{ fontSize: ".82rem" }}>English template · only this saved update is included. No price, payment details, internal notes, or signed file URLs are included. Confirming sends one email to the saved client address.</p>
+            <p className="muted" style={{ fontSize: ".82rem" }}>English template · Indonesian template is still pending owner approval. Only this saved update is included. No price, payment details, internal notes, or signed file URLs are included. Confirming sends one email to the saved client address.</p>
             <div className="btns" style={{ marginTop: 12 }}><Btn kind="cyan" onClick={sendUpdateEmail} disabled={!!emailBusy}>{emailBusy ? "Sending…" : "Confirm & send email"}</Btn><Btn kind="ghost" onClick={() => setEmailPreview(null)}>Cancel</Btn></div>
           </section>
         </div>}
