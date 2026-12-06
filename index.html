@@ -5953,6 +5953,10 @@ function OrderDetail({ o, onBack, onSaved }) {
   useEffect(() => { refreshEmailHistory(); }, [o.id]);
   const f = d.form, set = (k) => (v) => setD((p) => ({ ...p, [k]: v }));
   const save = async (extra) => {
+    if (isVercelPreviewDeployment()) {
+      setMsg("Commission edits are disabled on Vercel Preview because it shares the Production Supabase database.");
+      return false;
+    }
     const n = { ...d };
     if (n.payment === "Paid" && n.status === "Awaiting Payment") n.status = "Paid";
     const tr = clone(t || {});
