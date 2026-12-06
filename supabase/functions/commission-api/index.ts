@@ -240,7 +240,7 @@ async function deliverEmail(
 ) {
   const webhookUrl = Deno.env.get("GAS_WEBHOOK_URL");
   const webhookSecret = Deno.env.get("GAS_WEBHOOK_SECRET");
-  const fromName = "Malkiaa Studio";
+  const fromName = clean(config.fromName, 100) || "Malkiaa Studio";
   const recipient = clean(input.to, 254).toLowerCase();
   const attempts = (input.previousAttempts || 0) + 1;
   let status = "failed";
@@ -441,7 +441,7 @@ function commissionEmailText(order: any, clientName: string, replyTo = "") {
     "Request ID: " + id,
     "Service: " + service,
     ...detailLines,
-    "Price: " + price,
+    "Estimated price: " + price,\n    ...(price === "To be confirmed" ? [] : ["The final price will be confirmed after we review your request."]),
     "",
     "Thank you for trusting Malkiaa Studio. We will put our best into making your commission something you will love.",
     "",
@@ -495,7 +495,7 @@ function commissionEmailHtml(order: any, clientName: string, replyTo = "") {
     "<tr><td style='padding:10px 12px;border-bottom:1px solid #e9e7e1;color:#625f58;font-size:14px;width:34%;'>Request ID</td><td style='padding:10px 12px;border-bottom:1px solid #e9e7e1;color:#292720;font-size:14px;font-weight:700;overflow-wrap:anywhere;'>" + id + "</td></tr>" +
     "<tr><td style='padding:10px 12px;border-bottom:1px solid #e9e7e1;color:#625f58;font-size:14px;'>Service</td><td style='padding:10px 12px;border-bottom:1px solid #e9e7e1;color:#292720;font-size:14px;overflow-wrap:anywhere;'>" + service + "</td></tr>" +
     detailRows +
-    "<tr><td style='padding:10px 12px;color:#625f58;font-size:14px;'>Price</td><td style='padding:10px 12px;color:#292720;font-size:14px;font-weight:700;'>" + price + "</td></tr>" +
+    " <tr><td style='padding:10px 12px;color:#625f58;font-size:14px;'>Estimated price</td><td style='padding:10px 12px;color:#292720;font-size:14px;font-weight:700;'>" + price + "</td></tr>" +\n    "</table>" +\n    (price === "To be confirmed" ? "" : "<p style='margin:8px 0 0;color:#625f58;font-size:13px;line-height:1.5;'>The final price will be confirmed after we review your request.</p>") +\n    "<p style='margin:22px 0 22px;'>Thank you for trusting Malkiaa Studio. We will put our best into making your commission something you will love.</p>" +
     "</table>" +
     "<p style='margin:22px 0 22px;'>Thank you for trusting Malkiaa Studio. We will put our best into making your commission something you will love.</p>" +
     "<table role='presentation' cellpadding='0' cellspacing='0' border='0' align='center' style='margin:0 auto 12px;border-collapse:separate;border-spacing:0;'>" +
