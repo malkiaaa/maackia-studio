@@ -4163,7 +4163,14 @@ function GalleryPanel() {
     setEditing(null);
   };
   const del = (id) => upd((n) => { n.artworks = n.artworks.filter((a) => a.id !== id); if (n.featuredId === id) n.featuredId = (n.artworks[0] || {}).id || ""; });
-  const addCat = () => { const t = newCat.trim(); if (!t) return; upd((n) => { n.categories.push({ id: uid("c"), label: t }); }); setNewCat(""); };
+  const [newCatError, setNewCatError] = useState("");
+  const addCat = () => {
+    const result = validatePortfolioCategoryName(newCat, site.categories, "en");
+    if (result.error) { setNewCatError(result.error); return; }
+    upd((n) => { n.categories.push({ id: uid("c"), label: result.label }); });
+    setNewCat("");
+    setNewCatError("");
+  };
   return (
     <div className="panel">
       {editing
@@ -4192,17 +4199,20 @@ function GalleryPanel() {
         <h2 style={{ marginBottom: 12 }}>Categories</h2>
         <div className="list">
           {site.categories.map((c, i) => {
-            const used = site.artworks.filter((a) => a.category === c.id).length;
+            const usedArtworks = site.artworks.filter((a) => a.category === c.id).length;
+            const usedServices = site.services.filter((service) => service.category === c.id).length;
+            const used = usedArtworks + usedServices;
             return (
               <div key={c.id} className="rowi">
                 <input className="in" value={c.label} onChange={(e) => upd((n) => { n.categories[i].label = e.target.value; })} aria-label="Category name" />
-                <span className="muted" style={{ fontSize: ".8rem", whiteSpace: "nowrap" }}>{used} used</span>
+                <span className="muted" style={{ fontSize: ".8rem", whiteSpace: "nowrap" }}>{usedArtworks} {lang === "id" ? "karya" : "artworks"} · {usedServices} {lang === "id" ? "layanan" : "services"}</span>
                 {used === 0 ? <ConfirmDelete onYes={() => upd((n) => { n.categories = n.categories.filter((x) => x.id !== c.id); })} label="Delete category" /> : <button className="ib" disabled title="Move its artworks first"><Icon name="trash" /></button>}
               </div>
             );
           })}
         </div>
-        <div className="pwrow"><input className="in" value={newCat} onChange={(e) => setNewCat(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") addCat(); }} placeholder="New category name" /><Btn kind="cyan" size="sm" icon="plus" onClick={addCat}>Add</Btn></div>
+        <div className="pwrow"><input className="in" maxLength={40} value={newCat} onChange={(e) => {setNewCat(e.target.value);setNewCatError("");}} onKeyDown={(e) => { if (e.key === "Enter") addCat(); }} placeholder="New category name" /><Btn kind="cyan" size="sm" icon="plus" onClick={addCat}>Add</Btn></div>
+        {newCatError && <small className="err" role="alert">{newCatError}</small>}
       </section>
     </div>
   );
@@ -4411,9 +4421,24 @@ function AppearancePanel() {
   );
 }
 
+function validatePortfolioCategoryName(value, categories, lang = "en") {
+  const label = String(value ?? "").trim();
+  let error = "";
+  if (!label) error = lang === "id" ? "Nama kategori wajib diisi." : "Category name is required.";
+  else if (label.length > 40) error = lang === "id" ? "Maksimal 40 karakter." : "Maximum 40 characters.";
+  else if ((categories || []).some((category) => String(category.label || "").trim().toLowerCase() === label.toLowerCase())) {
+    error = lang === "id" ? "Kategori tersebut sudah ada." : "That category already exists.";
+  }
+  return { label, error };
+}
+
 function MediaPanel() {
-  const { site, upd, save, saving, dirty } = useCreator();
+  const { site, upd, save, saving, dirty, lang } = useCreator();
   const sets = (path) => (v) => upd((n) => setPath(n, path, v));
+  const [categoryAddFor, setCategoryAddFor] = useState(null);
+  const [categoryDraft, setCategoryDraft] = useState("");
+  const [categoryError, setCategoryError] = useState("");
+  const [newArtworkIds, setNewArtworkIds] = useState(() => new Set());
   const [featuredBusy, setFeaturedBusy] = useState(false);
   const [featuredQueue, setFeaturedQueue] = useState([]);
 
@@ -4422,9 +4447,26 @@ function MediaPanel() {
   const [draggingFeatured, setDraggingFeatured] = useState(false);
   const featuredInput = useRef(null);
   const featured = Array.isArray(site.featuredArtworks) ? site.featuredArtworks : [];
-  const addArtwork = () => upd((n) => {
-    n.artworks.unshift({ id:uid("a"), title:"New artwork", category:(n.categories[0]||{}).id||"", year:"", image:"", description:"", tools:"", notes:"" });
-  });
+  const addArtwork = () => {
+    const id = uid("a");
+    upd((n) => {
+      n.artworks.unshift({ id, title:"New artwork", category:(n.categories[0]||{}).id||"", year:"", image:"", description:"", tools:"", notes:"" });
+    });
+    setNewArtworkIds((previous) => new Set(previous).add(id));
+  };
+  const addCategoryForArtwork = (artworkId) => {
+    const result = validatePortfolioCategoryName(categoryDraft, site.categories, lang);
+    if (result.error) { setCategoryError(result.error); return; }
+    const category = { id: uid("c"), label: result.label };
+    upd((n) => {
+      n.categories.push(category);
+      const artwork = n.artworks.find((item) => item.id === artworkId);
+      if (artwork) artwork.category = category.id;
+    });
+    setCategoryAddFor(null);
+    setCategoryDraft("");
+    setCategoryError("");
+  };
   const removeArtwork = (id) => upd((n) => {
     n.artworks = n.artworks.filter((a) => a.id !== id);
     if (n.featuredId === id) n.featuredId = (n.artworks[0]||{}).id||"";
@@ -4508,13 +4550,38 @@ function MediaPanel() {
       </section>
       <section className="card">
         <div className="card-head"><h2>Portfolio images ({site.artworks.length})</h2><Btn size="sm" icon="plus" onClick={addArtwork}>Add image</Btn></div>
-        <p className="muted" style={{marginBottom:12}}>Add creates a new portfolio item. You can edit each image title and upload, replace, or remove its image directly here. Edit additional artwork details in Creator Dashboard → Gallery.</p>
+        <p className="muted" style={{marginBottom:12}}>{lang === "id" ? "Tambahkan gambar portfolio dan pilih kategorinya di sini. Judul serta detail karya dapat diedit di Creator Dashboard → Gallery." : "Add portfolio images and choose their category here. Edit artwork titles and details in Creator Dashboard → Gallery."}</p>
         <div className="list">
           {site.artworks.map((a,i) => <div className="rowi" key={a.id}>
             <div className="thumb">{safeImg(a.image) ? <img src={safeImg(a.image)} alt="" /> : <Icon name="image" />}</div>
             <div className="grow" style={{minWidth:180,flex:"1 1 220px"}}>
-              <TextIn label="Image title" value={a.title||""} onChange={sets(["artworks",i,"title"])} placeholder="Enter artwork title" />
+              <Field label={lang === "id" ? "Kategori" : "Category"}>
+                <select className="in" style={{minHeight:44,width:"100%"}} value={a.category || ""} onChange={(event) => {
+                  const value = event.target.value;
+                  if (value === "__add_category__") {
+                    setCategoryAddFor(a.id);
+                    setCategoryDraft("");
+                    setCategoryError("");
+                    return;
+                  }
+                  upd((n) => { const artwork = n.artworks.find((item) => item.id === a.id); if (artwork) artwork.category = value; });
+                }}>
+                  <option value="">{lang === "id" ? "Pilih kategori" : "Select a category"}</option>
+                  {site.categories.map((category) => <option key={category.id} value={category.id}>{category.label}</option>)}
+                  <option value="__add_category__">{lang === "id" ? "+ Tambah kategori baru" : "+ Add new category"}</option>
+                </select>
+              </Field>
+              {categoryAddFor === a.id && <div style={{display:"grid",gap:6,marginTop:8}}>
+                <input className="in" style={{minHeight:44,width:"100%"}} maxLength={40} value={categoryDraft} onChange={(event) => {setCategoryDraft(event.target.value);setCategoryError("");}} onKeyDown={(event) => {if(event.key==="Enter"){event.preventDefault();addCategoryForArtwork(a.id);}}} placeholder={lang === "id" ? "Nama kategori baru" : "New category name"} aria-label={lang === "id" ? "Nama kategori baru" : "New category name"} />
+                {categoryError && <small className="err" role="alert">{categoryError}</small>}
+                <div className="btns" style={{flexWrap:"wrap"}}>
+                  <Btn kind="cyan" size="sm" onClick={() => addCategoryForArtwork(a.id)}>{lang === "id" ? "Tambah" : "Add category"}</Btn>
+                  <Btn kind="ghost" size="sm" onClick={() => {setCategoryAddFor(null);setCategoryDraft("");setCategoryError("");}}>{lang === "id" ? "Batal" : "Cancel"}</Btn>
+                </div>
+              </div>}
+              <button type="button" className="category-manage-link" style={{minHeight:44,padding:"6px 0",border:0,background:"transparent",color:"var(--cyan)",fontSize:".8rem",fontWeight:700,textAlign:"left",cursor:"pointer"}} onClick={() => window.dispatchEvent(new Event("mk-open-gallery-tab"))}>{lang === "id" ? "Kelola kategori di Gallery" : "Manage categories in Gallery"}</button>
               <small className="muted">Portfolio image {i+1}</small>
+              {newArtworkIds.has(a.id) && <small className="muted" role="note">{lang === "id" ? "Edit judul di Gallery" : "Edit title in Gallery"}</small>}
             </div>
             <div style={{minWidth:180,flex:"1 1 220px"}}><ImagePicker label="Image" value={a.image||""} onChange={sets(["artworks",i,"image"])} maxDim={1800}/></div>
             <ConfirmDelete onYes={() => removeArtwork(a.id)} label="Delete image" />
@@ -5000,6 +5067,11 @@ function CreatorPage() {
   const {lang}=useCreator();
   const [tab, setTab] = useState(() => { const t=ss.get("mk-tab")||"overview"; return t==="builder"?"overview":t==="offers"?"services":t; });
   const pick = (t) => { const next = t === "offers" ? "services" : t; setTab(next); ss.set("mk-tab", next); window.scrollTo({ top: 0 }); };
+  useEffect(() => {
+    const openGallery = () => pick("gallery");
+    window.addEventListener("mk-open-gallery-tab", openGallery);
+    return () => window.removeEventListener("mk-open-gallery-tab", openGallery);
+  }, []);
   return (
     <div className="page">
       <PageHead crumb="CREATOR" title="Creator Dashboard">Manage your portfolio. Changes preview instantly and go live when you save.</PageHead>
