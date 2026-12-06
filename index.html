@@ -4519,14 +4519,23 @@ function SupabaseDbPanel() {
 }
 
 /* ---- Email Notifications sub-panel ---- */
-function isVercelPreviewDeployment() {
+function isVercelPreviewHost() {
   const host = String(window.location.hostname || "").toLowerCase();
-  // Permit writes only on the canonical production hostname; block branch aliases
-  // and immutable deployment URLs, which do not always contain the branch name.
   return host.endsWith(".vercel.app") && host !== "maackia-studio.vercel.app";
 }
+function isStagingPreviewDeployment() {
+  return isVercelPreviewHost() && String(getSbCfg()?.url || "").replace(/\\/$/, "") === "https://qwwvjfyatcjyseiwbgfx.supabase.co";
+}
+function isVercelPreviewDeployment() {
+  // This PR branch is temporarily pointed at the isolated Staging project.
+  // Any other Preview deployment remains write-blocked.
+  return isVercelPreviewHost() && !isStagingPreviewDeployment();
+}
 function assertClientUpdateWriteAllowed() {
-  if (isVercelPreviewDeployment()) throw new Error("Write actions are disabled on Vercel Preview because it shares the Production Supabase database. Use a separate test environment.");
+  if (isVercelPreviewDeployment()) throw new Error("Write actions are disabled on Vercel Preview unless it is explicitly connected to the Staging Supabase project.");
+}
+function assertClientEmailSendAllowed() {
+  if (isVercelPreviewHost()) throw new Error("Client email sending is disabled on Vercel Preview during Staging verification. No email was sent.");
 }
 
 const EMAIL_CFG_KEY = "mk-email-cfg";
@@ -5196,7 +5205,7 @@ let _sbClient = null;
 let _sbStatus = "unconfigured"; // unconfigured | connecting | connected | error
 
 /* PUBLIC values only (project URL + anon key). Fill in so every visitor's browser, not just yours, reaches Supabase. */
-const SB_EMBEDDED = { url: "https://ypvksdnyfmikghjprslk.supabase.co", anonKey: "sb_publishable_EY7UxHDydXYUuw-yZnw6kA_9Dbhqjfn" };
+const SB_EMBEDDED = { url: "https://qwwvjfyatcjyseiwbgfx.supabase.co", anonKey: "sb_publishable_9Z5QacLwLVY65Se9YEDmeQ_wzP39o6U" };
 function getSbCfg() {
   if (SB_EMBEDDED.url && SB_EMBEDDED.anonKey) return SB_EMBEDDED;
   try { return JSON.parse(localStorage.getItem(SB_CFG_KEY) || "null"); } catch (e) { return null; }
@@ -5373,7 +5382,7 @@ const Store = {
   },
 
   async notifyClientUpdate(id, eventId, eventType, locale = "en") {
-    assertClientUpdateWriteAllowed();
+    assertClientEmailSendAllowed();
     return this.api("notify_update", { id, eventId, eventType, locale }, true);
   },
   async setClientUpdatesMuted(id, muted) {
@@ -6028,7 +6037,7 @@ function OrderDetail({ o, onBack, onSaved }) {
     } finally { setMuteBusy(false); }
   };
   const sendUpdateEmail = async () => {
-    if (isVercelPreviewDeployment()) { setEmailResult("Email sending is disabled on Vercel Preview. No email was sent."); setEmailPreview(null); return; }
+    if (isVercelPreviewHost()) { setEmailResult("Email sending is disabled on Vercel Preview during Staging verification. No email was sent."); setEmailPreview(null); return; }
     if (!emailPreview) return;
     const event = emailPreview;
     if (!event.id || !event.kind || !event.statusAtTime) {
