@@ -3053,15 +3053,17 @@ function Home({ go, open }) {
   const stMsg = { OPEN: T("st_OPEN"), LIMITED: T("st_LIMITED"), CLOSED: T("st_CLOSED") }[st];
   // One canonical image: the About profile card is also the Home dashboard banner.
   const banner = safeImg(CONFIG.profile.about.cardImage);
-  const introStyle = banner ? { overflow: "hidden", backgroundImage: `url("${banner}")`, backgroundSize: "cover", backgroundPosition: "center" } : { overflow: "visible" };
+  const introStyle = banner ? { backgroundImage: `url("${banner}")`, backgroundSize: "cover", backgroundPosition: "center" } : {};
   return (
     <div className={`grid page home-dashboard${w.intro && w.featured && Array.isArray(CONFIG.featuredArtworks) && CONFIG.featuredArtworks.length > 0 ? " home-dashboard-featured-pair" : ""}`}>
-      {w.intro && <section className="card tint span-7 home-intro-card" style={introStyle}>
-        <div className="intro-text home-intro-text" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-          <span className="tag" style={{ alignSelf: "flex-start", background: "var(--card)" }}>{CONFIG.profile.title}</span>
-          <h2 style={{ fontSize: "2.1rem", lineHeight: 1.05 }}>{CONFIG.profile.name}</h2>
-          <p>{CONFIG.profile.intro}</p>
-          <div className="btns" style={{ marginTop: 6 }}>
+      {w.intro && <section className="card tint span-7 home-intro-card mk-hero-card">
+        <div className="mk-hero-background" style={introStyle} aria-hidden="true" />
+        <div className="mk-hero-overlay" aria-hidden="true" />
+        <div className="intro-text home-intro-text mk-hero-content" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+          <span className="tag mk-hero-badge" style={{ alignSelf: "flex-start" }}>{CONFIG.profile.title}</span>
+          <h2 className="mk-hero-title" style={{ fontSize: "2.1rem", lineHeight: 1.05 }}>{CONFIG.profile.name}</h2>
+          <p className="mk-hero-description">{CONFIG.profile.intro}</p>
+          <div className="btns mk-hero-actions" style={{ marginTop: 6 }}>
             <Btn onClick={() => go("gallery")} icon="right">{T("btn_explore")}</Btn>
             <Btn kind="ghost" onClick={() => go("services")}>{T("btn_commission")}</Btn>
           </div>
@@ -6568,6 +6570,201 @@ ReactDOM.createRoot(document.getElementById("root")).render(<App />);
 .adoptable-lightbox .media-view{width:min(92vw,1100px);height:min(84vh,850px);min-height:180px}
 .adoptable-lightbox .media-view>img,.adoptable-lightbox .media-view>video{object-fit:contain}
 @media(prefers-reduced-motion:reduce){.media-view-play{transition:none!important}}
+
+/* Malkiaa home hero card: isolated styling, independent of light/dark theme tokens. */
+:root{
+  --mk-hero-white:#ffffff;
+  --mk-hero-lavender:#eeeaff;
+  --mk-hero-ink:#292638;
+  --mk-hero-muted:#625e70;
+  --mk-hero-yellow:#f5ce62;
+  --mk-hero-yellow-hover:#ffdc7d;
+  --mk-hero-dark-button:#292638;
+  --mk-hero-gradient-opacity:.78;
+  --mk-hero-radius:24px;
+  --mk-hero-border:rgba(255,255,255,.22);
+  --mk-hero-shadow:0 18px 48px rgba(0,0,0,.24),0 3px 12px rgba(0,0,0,.10);
+}
+.home-dashboard > .mk-hero-card,
+.home-dashboard > .mk-hero-card.card,
+.mk-hero-card{
+  position:relative!important;
+  isolation:isolate!important;
+  overflow:hidden!important;
+  min-height:380px;
+  padding:0!important;
+  border:1px solid var(--mk-hero-border)!important;
+  border-radius:var(--mk-hero-radius)!important;
+  box-sizing:border-box!important;
+  background:var(--mk-hero-lavender)!important;
+  box-shadow:var(--mk-hero-shadow)!important;
+  display:flex!important;
+  align-items:center!important;
+}
+.mk-hero-background,
+.mk-hero-overlay{
+  position:absolute;
+  inset:0;
+  border-radius:inherit;
+  pointer-events:none;
+}
+.mk-hero-background{
+  z-index:0;
+  background-color:var(--mk-hero-lavender);
+  background-size:cover;
+  background-position:center;
+  background-repeat:no-repeat;
+}
+.mk-hero-overlay{
+  z-index:1;
+  overflow:hidden;
+}
+.mk-hero-overlay::before{
+  content:"";
+  position:absolute;
+  inset:-1px;
+  border-radius:inherit;
+  background:linear-gradient(
+    110deg,
+    rgba(255,255,255,var(--mk-hero-gradient-opacity)) 0%,
+    rgba(255,255,255,.70) 48%,
+    rgba(238,234,255,.62) 100%
+  );
+}
+.mk-hero-content{
+  position:relative!important;
+  z-index:2!important;
+  width:100%;
+  max-width:660px;
+  padding:48px 52px;
+  box-sizing:border-box;
+  color:var(--mk-hero-ink)!important;
+}
+.mk-hero-card .mk-hero-badge{
+  display:inline-flex;
+  align-items:center;
+  padding:8px 13px;
+  margin-bottom:8px;
+  border:1px solid rgba(67,57,100,.14)!important;
+  border-radius:999px!important;
+  background:rgba(255,255,255,.76)!important;
+  color:#665d83!important;
+  font-size:10px;
+  font-weight:800;
+  letter-spacing:1.5px;
+  line-height:1.4;
+}
+.mk-hero-card .mk-hero-title{
+  margin:0 0 2px!important;
+  color:var(--mk-hero-ink)!important;
+  font-size:clamp(42px,7vw,68px)!important;
+  font-weight:800!important;
+  letter-spacing:-2px;
+  line-height:1.08!important;
+}
+.mk-hero-card .mk-hero-description{
+  max-width:510px;
+  margin:0!important;
+  color:var(--mk-hero-muted)!important;
+  font-size:15px;
+  font-weight:600;
+  line-height:1.8;
+}
+.mk-hero-card .mk-hero-actions{
+  display:flex!important;
+  flex-wrap:wrap;
+  gap:12px;
+  margin-top:16px!important;
+}
+.mk-hero-card .mk-hero-actions>.btn,
+.mk-hero-card .mk-hero-actions>a{
+  min-height:48px;
+  padding:0 20px!important;
+  display:inline-flex!important;
+  align-items:center;
+  justify-content:center;
+  gap:10px;
+  border:1px solid transparent!important;
+  border-radius:12px!important;
+  font-size:13px!important;
+  font-weight:800!important;
+  text-decoration:none!important;
+  box-shadow:0 5px 15px rgba(30,25,45,.13)!important;
+  transition:background 180ms ease,box-shadow 180ms ease!important;
+}
+.mk-hero-card .mk-hero-actions>.btn:first-child,
+.mk-hero-card .mk-hero-actions>a:first-child{
+  background:var(--mk-hero-yellow)!important;
+  color:#302817!important;
+}
+.mk-hero-card .mk-hero-actions>.btn:first-child:hover,
+.mk-hero-card .mk-hero-actions>a:first-child:hover{
+  background:var(--mk-hero-yellow-hover)!important;
+}
+.mk-hero-card .mk-hero-actions>.btn:last-child,
+.mk-hero-card .mk-hero-actions>a:last-child{
+  background:var(--mk-hero-dark-button)!important;
+  color:#ffffff!important;
+}
+.mk-hero-card .mk-hero-actions>.btn:last-child:hover,
+.mk-hero-card .mk-hero-actions>a:last-child:hover{
+  background:#403a55!important;
+}
+.mk-hero-card .mk-hero-actions>.btn:focus-visible,
+.mk-hero-card .mk-hero-actions>a:focus-visible{
+  outline:3px solid #8174c8!important;
+  outline-offset:4px;
+}
+/* Disable legacy hero pseudo overlays so only the dedicated mk overlay is visible. */
+.home-intro-card:has(.mk-hero-content)::before,
+.home-dashboard>.home-intro-card:has(.mk-hero-content)::before,
+html.is-android .home-dashboard>.home-intro-card:has(.mk-hero-content)::before{
+  content:none!important;
+  display:none!important;
+  background:none!important;
+}
+@media(max-width:600px){
+  .home-dashboard>.mk-hero-card,
+  .mk-hero-card{
+    min-height:410px;
+    align-items:flex-end!important;
+    border-radius:min(var(--mk-hero-radius),20px)!important;
+  }
+  .mk-hero-background{background-position:60% center}
+  .mk-hero-overlay::before{
+    background:linear-gradient(
+      180deg,
+      rgba(255,255,255,.28) 0%,
+      rgba(255,255,255,.70) 45%,
+      rgba(238,234,255,.88) 100%
+    );
+  }
+  .mk-hero-content{padding:32px 22px}
+  .mk-hero-card .mk-hero-badge{margin-bottom:8px;font-size:9px;letter-spacing:1.2px}
+  .mk-hero-card .mk-hero-title{font-size:clamp(42px,12vw,54px)!important;letter-spacing:-1.5px}
+  .mk-hero-card .mk-hero-description{font-size:14px;line-height:1.7}
+  .mk-hero-card .mk-hero-actions{
+    display:flex!important;
+    flex-direction:column!important;
+    grid-template-columns:1fr!important;
+    gap:10px!important;
+    margin-top:14px!important;
+  }
+  .mk-hero-card .mk-hero-actions>.btn,
+  .mk-hero-card .mk-hero-actions>a{
+    width:100%!important;
+    min-width:0!important;
+    max-width:100%!important;
+    min-height:48px;
+    box-sizing:border-box;
+    white-space:normal!important;
+  }
+}
+@media(prefers-reduced-motion:reduce){
+  .mk-hero-card .mk-hero-actions>.btn,
+  .mk-hero-card .mk-hero-actions>a{transition:none!important}
+}
+
 </style>
 </body></html>
 /* Thin hero card outline: white in light theme, black in dark theme. */
