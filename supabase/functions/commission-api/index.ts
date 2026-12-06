@@ -346,6 +346,12 @@ function commissionHeaderText(value: unknown, max = 240) {
   return clean(value, max).replace(/[\r\n]+/g, " ").replace(/\s{2,}/g, " ").trim();
 }
 
+function commissionSafeDisplayText(value: unknown, max = 1000) {
+  return commissionHeaderText(value, max)
+    .replace(/\bhttps?:\/\/\S+/gi, "[link omitted]")
+    .replace(/\bwww\.[^\s]+/gi, "[link omitted]");
+}
+
 function commissionDetailRows(form: any) {
   const labels: Record<string, string> = {
     cname: "Character name",
@@ -381,7 +387,7 @@ function commissionDetailRows(form: any) {
     }
     if (key === "files") {
       const files = Array.isArray(value) ? value : [];
-      const names = files.map((file: any) => commissionHeaderText(file?.name, 120)).filter(Boolean);
+      const names = files.map((file: any) => commissionSafeDisplayText(file?.name, 120)).filter(Boolean);
       if (files.length) rows.push([label, names.length ? names.join(", ") : "Attached"]);
       continue;
     }
@@ -390,7 +396,7 @@ function commissionDetailRows(form: any) {
       : typeof value === "number" || typeof value === "boolean"
         ? String(value)
         : JSON.stringify(value);
-    const normalized = commissionHeaderText(raw, 1000).replace(/\bhttps?:\/\/\S+/gi, "[link omitted]").replace(/\bwww\.[^\s]+/gi, "[link omitted]");
+    const normalized = commissionSafeDisplayText(raw, 1000);
     if (normalized) rows.push([label, normalized]);
   }
   return rows;
@@ -416,7 +422,7 @@ function commissionReplyTo(config: EmailConfig) {
 }
 
 function commissionEmailText(order: any, clientName: string, replyTo = "") {
-  const name = commissionHeaderText(clientName, 120) || "Client";
+  const name = commissionSafeDisplayText(clientName, 120) || "Client";
   const id = commissionHeaderText(order?.id, 40);
   const service = commissionHeaderText(order?.serviceTitle, 160) || "Not provided";
   const details = commissionDetailRows(order?.form);
@@ -448,7 +454,7 @@ function commissionEmailText(order: any, clientName: string, replyTo = "") {
 }
 
 function commissionEmailHtml(order: any, clientName: string, replyTo = "") {
-  const name = escapeHtml(commissionHeaderText(clientName, 120) || "Client");
+  const name = escapeHtml(commissionSafeDisplayText(clientName, 120) || "Client");
   const id = escapeHtml(commissionHeaderText(order?.id, 40));
   const service = escapeHtml(commissionHeaderText(order?.serviceTitle, 160) || "Not provided");
   const details = commissionDetailRows(order?.form);
