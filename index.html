@@ -169,7 +169,7 @@ svg.ic{width:1.25em;height:1.25em;fill:none;stroke:currentColor;stroke-width:2;s
 /* page tabs – Pekora style */
 .quick{display:flex;gap:6px;align-items:center;margin-left:auto;min-width:0;max-width:100%;overflow-x:auto;overflow-y:hidden;flex-wrap:nowrap;white-space:nowrap;overscroll-behavior-x:contain;scrollbar-width:thin}
 .quick-tab{border:0;background:transparent;padding:6px 14px;border-radius:8px;font-weight:700;font-size:.8rem;cursor:pointer;color:var(--muted);transition:background .2s,color .2s;flex:0 0 auto;white-space:nowrap}
-.quick-tab:hover{background:var(--powder);color:var(--ink)}
+.quick-tab:hover{background:var(--powder);color:var(--ink)}.theme-toggle{min-width:38px;padding-inline:10px;font-size:1rem;line-height:1}
 .quick-tab[aria-pressed="true"]{background:var(--peach);color:#1E3640}
 .chip{border:1px solid var(--line);background:var(--card);padding:6px 14px;border-radius:999px;font-weight:700;font-size:.82rem;cursor:pointer;transition:background .2s,transform .2s}
 .chip:hover{background:var(--powder);transform:translateY(-2px)}
@@ -3023,6 +3023,20 @@ function MobileChrome({ route, go, openGate, creatorOn, lang }) {
   );
 }
 function TopBar({ route, go, query, setQuery, lang, setLang, resultCount = 0 }) {
+  const [theme, setTheme] = useState(() => document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light");
+  useEffect(() => {
+    const root = document.documentElement;
+    const syncTheme = () => setTheme(root.getAttribute("data-theme") === "dark" ? "dark" : "light");
+    const observer = new MutationObserver(syncTheme);
+    observer.observe(root, { attributes: true, attributeFilter: ["data-theme"] });
+    syncTheme();
+    return () => observer.disconnect();
+  }, []);
+  const toggleTheme = () => {
+    const next = theme === "dark" ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme", next);
+    setTheme(next);
+  };
   const onChange = (v) => { setQuery(v); if (v.trim() && route !== "gallery") go("gallery"); };
   const tabs = lang === "id"
     ? [["gallery", "Galeri"], ["services", "Layanan"], ["terms", "Ketentuan"], ["workflow", "Alur Pengerjaan"], ["board", "Jadwal Pengerjaan"], ["contact", "Kontak"]]
@@ -3047,6 +3061,9 @@ function TopBar({ route, go, query, setQuery, lang, setLang, resultCount = 0 }) 
         <button type="button" className="quick-tab" aria-pressed={lang === "id"} onClick={() => setLang("id")}>ID</button>
         <button type="button" className="quick-tab" aria-pressed={lang === "en"} onClick={() => setLang("en")}>EN</button>
       </div>}
+      <div role="group" aria-label="Site theme" style={{ display: "flex", flex: "0 0 auto", marginLeft: 4 }}>
+        <button type="button" className="quick-tab theme-toggle" aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"} title={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"} aria-pressed={theme === "dark"} onClick={toggleTheme}>{theme === "dark" ? "☀" : "☾"}</button>
+      </div>
     </div>
   );
 }
