@@ -763,6 +763,28 @@ function normalizeCommissionUpdates(
   });
 }
 
+function validateFinishedArtFiles(track: any): void {
+  const files = Array.isArray(track?.finalFiles) ? track.finalFiles : [];
+  if (files.length === 0) {
+    throw new Error("Every Finished Art file must be uploaded to permanent Storage.");
+  }
+  const hasInvalidFile = files.some((file: any) => {
+    const path = typeof file?.path === "string" ? file.path : "";
+    const isPermanentStoragePath = path.startsWith("incoming/") &&
+      /^[A-Za-z0-9-]{20,80}$/.test(path.slice("incoming/".length));
+    return !isPermanentStoragePath ||
+      (file.url && String(file.url).startsWith("blob:"));
+  });
+  if (hasInvalidFile) {
+    throw new Error("Every Finished Art file must be uploaded to permanent Storage.");
+  }
+}
+
+function validateClientUpdateFilesForEvent(eventType: string, track: any): void {
+  if (eventType !== "finished_art") return;
+  validateFinishedArtFiles(track);
+}
+
 function validateClientUpdateEvent(update: any, eventId: string, eventType: string): any {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(eventId || ""))) {
     throw new Error("A valid server-generated event ID is required.");
@@ -1541,13 +1563,24 @@ Deno.serve(async (req) => {
       if (order.client_updates_muted === true) return json({ error: "Client update emails are muted for this commission.", code: "CLIENT_UPDATES_MUTED" }, 409);
 
       const { data: track, error: trackError } = await db.from("order_tracks")
-        .select("id,updates").eq("id", id).maybeSingle();
+        .select("id,updates,finalFiles").eq("id", id).maybeSingle();
       if (trackError || !track) return json({ error: "Tracking record was not found." }, 404);
       const update = (Array.isArray(track.updates) ? track.updates : []).find((item: any) => item?.id === eventId);
       try {
         validateClientUpdateEvent(update, eventId, eventType);
       } catch (error) {
         return json({ error: clean((error as Error)?.message, 240) || "The saved update cannot be emailed.", code: "INVALID_UPDATE_EVENT" }, 400);
+      }
+
+      if (eventType === "finished_art") {
+        try {
+          validateClientUpdateFilesForEvent(eventType, track);
+        } catch {
+          return json({
+            error: "Every Finished Art file must be uploaded to permanent Storage.",
+            code: "FINISHED_ART_FILES_NOT_READY"
+          }, 409);
+        }
       }
 
       const recipient = clean(order.form?.email, 254).toLowerCase();

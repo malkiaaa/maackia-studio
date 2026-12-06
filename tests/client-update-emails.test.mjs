@@ -33,7 +33,7 @@ const context = {
   commissionReplyTo: () => "",
   getEmailConfig: async () => ({ fromName: "Malkiaa Studio" })
 };
-vm.runInNewContext(executableHelperSource + "\nthis.helpers = { normalizeCommissionUpdates, validateClientUpdateEvent, buildClientUpdateEmail, sendClientUpdateEmail, CLIENT_UPDATE_EVENT_TYPES };", context);
+vm.runInNewContext(executableHelperSource + "\nthis.helpers = { normalizeCommissionUpdates, validateClientUpdateEvent, validateFinishedArtFiles, validateClientUpdateFilesForEvent, buildClientUpdateEmail, sendClientUpdateEmail, CLIENT_UPDATE_EVENT_TYPES };", context);
 const h = context.helpers;
 const eventId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const baseUpdate = { id:eventId, at:"2026-12-06T10:00:00.000Z", from:"artist", text:"Sketch is ready.", kind:"progress", statusAtTime:"In Progress" };
@@ -101,6 +101,28 @@ test("D1: event status snapshot is used instead of the order's current status", 
   assert.match(rendered.text, /Status at the time: In Progress/);
   assert.doesNotMatch(rendered.text, /Completed/);
 });
+test("D1: finished_art accepts permanent Storage final files", () => {
+  assert.equal(h.validateFinishedArtFiles({
+    finalFiles: [{ name:"final.png", path:"incoming/0123456789abcdef0123456789abcdef", type:"image/png" }]
+  }), undefined);
+});
+test("D1: finished_art rejects missing final files", () => {
+  assert.throws(() => h.validateFinishedArtFiles({ finalFiles:[] }), /permanent Storage/);
+  assert.throws(() => h.validateFinishedArtFiles({}), /permanent Storage/);
+});
+test("D1: finished_art rejects local paths and blob URLs", () => {
+  assert.throws(() => h.validateFinishedArtFiles({
+    finalFiles: [{ name:"local.png", path:"/tmp/local.png" }]
+  }), /permanent Storage/);
+  assert.throws(() => h.validateFinishedArtFiles({
+    finalFiles: [{ name:"blob.png", path:"incoming/0123456789abcdef0123456789abcdef", url:"blob:https://example.test/local" }]
+  }), /permanent Storage/);
+});
+test("D1: non-finished_art events are unaffected by final-file readiness", () => {
+  assert.equal(h.validateClientUpdateFilesForEvent("progress", { finalFiles:[] }), undefined);
+  assert.equal(h.validateClientUpdateFilesForEvent("manual", {}), undefined);
+});
+
 test("D1: recipient is read from the saved order; forged notification recipient is ignored", async () => {
   let captured;
   const db = { from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data:{ value:{ fromName:"Malkiaa Studio" } } }) }) }) }) };
