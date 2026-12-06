@@ -5991,6 +5991,27 @@ function OrderDetail({ o, onBack, onSaved }) {
     } catch (x2) { setMsg("Upload failed: " + (x2?.message || "unavailable")); }
     finally { setBusy(""); }
   };
+  const removeFinishedArt = async (index) => {
+    const files = Array.isArray(t?.finalFiles) ? t.finalFiles : [];
+    const target = files[index];
+    if (!target) return;
+    if (!window.confirm("Remove " + (target.name || "this image") + " from Finished Art and the client's Track Order? The stored file itself will not be deleted.")) return;
+    setBusy("remove-final");
+    setMsg("");
+    try {
+      const tr = clone(t || {});
+      tr.finalFiles = (tr.finalFiles || []).filter((_, fileIndex) => fileIndex !== index);
+      const saved = await Store.saveCommissionState(d, tr);
+      setT(saved.track || tr);
+      try {
+        const fresh = await Store.getTrack(d.id);
+        if (fresh) setT(fresh);
+      } catch (_) {}
+      setMsg("Image removed from Finished Art and client Track Order.");
+    } catch (error) {
+      setMsg("Could not remove Finished Art image: " + (error?.message || "Please try again."));
+    } finally { setBusy(""); }
+  };
   const sendFinishedArt = async () => {
     if (!t?.finalFiles?.length) { setMsg("Upload at least one Finished Art image before sending."); return; }
     if (t.finalFiles.some((file) => !file?.path || !(file.path.startsWith("incoming/") && /^[A-Za-z0-9-]{20,80}$/.test(file.path.slice(9))))) {
@@ -6050,7 +6071,7 @@ function OrderDetail({ o, onBack, onSaved }) {
           })}</div>
         </div>}
         <div style={{ marginTop: 12 }}><small className="muted">Upload Finished Art (image preview, max 10 MB per file)</small><input type="file" accept="image/*" className="in" onChange={finalUp} disabled={!!busy} /><small className="muted">Re-upload every artwork file that was previously shown as a local preview. Only files with a permanent Storage path can be delivered to clients.</small></div>
-        {t?.finalFiles?.length > 0 && <div style={{ marginTop: 14 }}><h3>Finished Art pre-review</h3><div className="strip">{t.finalFiles.map((fl, i) => <div key={fl.path || fl.url || i} style={{ minWidth: 160, maxWidth: 240 }}><div className="art sq">{fl.unavailable ? <small className="muted">Legacy preview unavailable — re-upload this artwork.</small> : <img src={fl.url} alt={fl.name || "Finished Art preview"} />}</div><small className="muted">{fl.name}</small></div>)}</div><p className="muted" style={{ marginTop: 8 }}>Check every image before marking the order completed. The client will be able to view the files from the tracking page after delivery.</p></div>}
+        {t?.finalFiles?.length > 0 && <div style={{ marginTop: 14 }}><h3>Finished Art pre-review</h3><div className="strip">{t.finalFiles.map((fl, i) => <div key={(fl.path || fl.url || fl.name || "finished-art") + "-" + i} style={{ minWidth: 160, maxWidth: 240 }}><div className="art sq">{fl.unavailable ? <small className="muted">Legacy preview unavailable — re-upload this artwork.</small> : <img src={fl.url} alt={fl.name || "Finished Art preview"} />}<button type="button" aria-label={"Remove " + (fl.name || "Finished Art image")} title="Remove image from Finished Art" disabled={!!busy} onClick={() => removeFinishedArt(i)} style={{ position: "absolute", top: 8, right: 8, zIndex: 5, width: 36, height: 36, border: "1px solid rgba(255,255,255,.9)", borderRadius: "50%", background: "rgba(30,54,64,.88)", color: "#fff", fontSize: 23, lineHeight: 1, fontWeight: 800, display: "grid", placeItems: "center", cursor: busy ? "not-allowed" : "pointer", boxShadow: "0 2px 10px rgba(0,0,0,.2)" }}>×</button></div><small className="muted">{fl.name}</small></div>)}</div><p className="muted" style={{ marginTop: 8 }}>Check every image before marking the order completed. The client will be able to view the files from the tracking page after delivery. Use × to remove an image from this order.</p></div>}
         <div className="btns" style={{ marginTop: 12 }}><Btn kind="cyan" onClick={sendFinishedArt} disabled={!t?.finalFiles?.length || !!busy || d.status === "Completed"}>{busy === "finished" ? "Saving…" : "Mark Completed & Deliver to Track Order"}</Btn></div>
         {msg && <div className="note info" role="status" style={{ marginTop: 12 }}>{msg}</div>}
         {t && t.proposal && <p className="muted" style={{ marginTop: 10 }}>Proposal response: {t.proposal.response || "waiting"}</p>}{t && (t.updates || []).filter((u) => u.from === "client").map((u, i) => <p key={i} className="note info" style={{ marginTop: 6 }}>{u.text}</p>)}</section>
