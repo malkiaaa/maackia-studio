@@ -22,7 +22,7 @@ const executableHelperSource = helperSource
   .replace("async function sendClientUpdateEmail(db: any, order: any, update: any, eventType: string, locale: string, notification: any, delivery: typeof deliverEmail = deliverEmail): Promise<any> {", "async function sendClientUpdateEmail(db, order, update, eventType, locale, notification, delivery = deliverEmail) {")
   .replace("const normalized: any =", "const normalized =")
   .replace(/<(?:(?:number|string|any))>/g, "")
-  .replace(/:\s*(?:any\[\]|any|number|string|void)(?=\s*[,)=;])/g, "");
+  .replace(/:\s*(?:any\[\]|any|number|string|void)(?=\s*[,)=;{])/g, "");
 const context = {
   clean: (v, max = 500) => typeof v === "string" ? v.trim().slice(0, max) : "",
   crypto: { randomUUID: () => "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" },
