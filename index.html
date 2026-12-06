@@ -4519,6 +4519,14 @@ function SupabaseDbPanel() {
 }
 
 /* ---- Email Notifications sub-panel ---- */
+function isVercelPreviewDeployment() {
+  const host = String(window.location.hostname || "").toLowerCase();
+  return host.endsWith(".vercel.app") && host.includes("-git-");
+}
+function assertClientUpdateWriteAllowed() {
+  if (isVercelPreviewDeployment()) throw new Error("Write actions are disabled on Vercel Preview because it shares the Production Supabase database. Use a separate test environment.");
+}
+
 const EMAIL_CFG_KEY = "mk-email-cfg";
 function getEmailCfg() { try { return JSON.parse(localStorage.getItem(EMAIL_CFG_KEY) || "null"); } catch (e) { return null; } }
 function setEmailCfgLocal(cfg) { try { localStorage.setItem(EMAIL_CFG_KEY, JSON.stringify(cfg)); } catch (e) {} }
@@ -4553,6 +4561,10 @@ function EmailPanel() {
   }, []);
 
   const save = async () => {
+    if (isVercelPreviewDeployment()) {
+      setMsg({ text: "Saving is disabled on Vercel Preview because it shares the Production Supabase database.", ok: false });
+      return;
+    }
     setSaving(true);
     setMsg({ text: "", ok: false });
     try {
@@ -5977,6 +5989,7 @@ function OrderDetail({ o, onBack, onSaved }) {
     if (ok) setPub("");
   };
   const postStatus = async () => {
+    if (isVercelPreviewDeployment()) { setEmailResult("Status changes are disabled on Vercel Preview because it shares the Production Supabase database."); return; }
     if (!statusDraft || statusDraft === d.status) return;
     const nextStatus = statusDraft;
     const ok = await save((tr, n) => {
@@ -5995,6 +6008,7 @@ function OrderDetail({ o, onBack, onSaved }) {
     }
   };
   const toggleClientUpdates = async () => {
+    if (isVercelPreviewDeployment()) { setEmailResult("Mute controls are disabled on Vercel Preview because it shares the Production Supabase database."); return; }
     setMuteBusy(true);
     setEmailResult("");
     try {
@@ -6006,6 +6020,7 @@ function OrderDetail({ o, onBack, onSaved }) {
     } finally { setMuteBusy(false); }
   };
   const sendUpdateEmail = async () => {
+    if (isVercelPreviewDeployment()) { setEmailResult("Email sending is disabled on Vercel Preview. No email was sent."); setEmailPreview(null); return; }
     if (!emailPreview) return;
     const event = emailPreview;
     if (!event.id || !event.kind || !event.statusAtTime) {
