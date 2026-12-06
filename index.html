@@ -5371,9 +5371,11 @@ const Store = {
   },
 
   async notifyClientUpdate(id, eventId, eventType, locale = "en") {
+    assertClientUpdateWriteAllowed();
     return this.api("notify_update", { id, eventId, eventType, locale }, true);
   },
   async setClientUpdatesMuted(id, muted) {
+    assertClientUpdateWriteAllowed();
     return this.api("set_client_updates_muted", { id, muted }, true);
   },
   async api(action, body, asOwner) {
