@@ -2398,6 +2398,8 @@ const PUBLIC_ID_TRANSLATIONS = {
   "No order matches that Request ID and email.": "Tidak ada pesanan yang cocok dengan Request ID dan email tersebut.",
   "Could not look up your order right now. Please try again.": "Pesanan tidak dapat ditemukan saat ini. Silakan coba lagi.",
   "Could not save your response. Please try again.": "Responsmu tidak dapat disimpan. Silakan coba lagi.",
+  "This proposal has already been answered or can no longer be responded to. Please reload the order status.": "Proposal ini sudah direspons atau tidak lagi dapat direspons. Muat ulang status pesanan.",
+  "Too many attempts. Please try again later.": "Terlalu banyak percobaan. Silakan coba lagi nanti.",
   "Thank you. Your review is awaiting approval.": "Terima kasih. Ulasanmu sedang menunggu persetujuan.",
   "Could not submit your review. Please try again.": "Ulasanmu tidak dapat dikirim. Silakan coba lagi.",
   "ORDER OVERVIEW": "RINGKASAN PESANAN",
@@ -5476,6 +5478,7 @@ function CommissionBoard({lang="id"}) {
 /* ---- visitor: tracking */
 function Track() {
   const [rid, setRid] = useState(""); const [em, setEm] = useState(""); const [t, setT] = useState(null); const [msg, setMsg] = useState(""); const [busy, setBusy] = useState(false); const [q, setQ] = useState("");
+  const [respondBusy, setRespondBusy] = useState(false); const respondBusyRef = useRef(false);
   const [reviewRating, setReviewRating] = useState("5"); const [reviewText, setReviewText] = useState(""); const [reviewAnonymous, setReviewAnonymous] = useState(false); const [reviewBusy, setReviewBusy] = useState(false); const [reviewMessage, setReviewMessage] = useState("");
   const look = async (e) => {
     e && e.preventDefault(); setBusy(true); setMsg("");
@@ -5484,13 +5487,23 @@ function Track() {
     finally { setBusy(false); }
   };
   const act = async (resp, text) => {
+    const isDecision = resp === "Accepted" || resp === "Declined";
+    if (isDecision && respondBusyRef.current) return;
+    if (isDecision) { respondBusyRef.current = true; setRespondBusy(true); }
     const now = new Date().toISOString(), responseText = text || "Client: " + resp;
     try {
       const n2 = (await Store.client())
         ? await Store.respond(t.id, em.trim(), resp, responseText)
         : (() => { const n = clone(t); n.proposal.response = resp; n.updates.push({ at: now, from: "client", text: responseText }); n.status = resp === "Accepted" ? "Awaiting Payment" : resp === "Declined" ? "Cancelled" : "Reviewing"; return Store.setTrack(n).then(() => n); })();
       setT(n2); setQ(""); setMsg("");
-    } catch (x2) { setMsg("Could not save your response. Please try again."); }
+    } catch (x2) {
+      const errorStatus = x2 && x2.status;
+      if (errorStatus === 409) setMsg("This proposal has already been answered or can no longer be responded to. Please reload the order status.");
+      else if (errorStatus === 429) setMsg("Too many attempts. Please try again later.");
+      else setMsg("Could not save your response. Please try again.");
+    } finally {
+      if (isDecision) { respondBusyRef.current = false; setRespondBusy(false); }
+    }
   };
   const submitReview = async (e) => {
     e.preventDefault(); setReviewBusy(true); setReviewMessage("");
@@ -5533,7 +5546,7 @@ function Track() {
             {p.notes && <p style={{ marginTop:8, whiteSpace:"pre-line" }}>{p.notes}</p>}
             {p.revision && <p style={{ marginTop:8 }}><b>Revision policy:</b> {p.revision}</p>}
             {!p.response ? <div style={{ marginTop:14 }}>
-              <div className="btns"><Btn onClick={()=>act("Accepted")}>Accept Proposal</Btn><Btn kind="danger" onClick={()=>act("Declined")}>Decline Proposal</Btn></div>
+              <div className="btns"><Btn disabled={respondBusy} onClick={()=>act("Accepted")}>{respondBusy ? "Submitting..." : "Accept Proposal"}</Btn><Btn kind="danger" disabled={respondBusy} onClick={()=>act("Declined")}>{respondBusy ? "Submitting..." : "Decline Proposal"}</Btn></div>
               <div className="pwrow" style={{ marginTop:10 }}><input className="in" value={q} onChange={e=>setQ(e.target.value)} placeholder="Ask a question about this proposal" /><Btn kind="cyan" size="sm" disabled={!q.trim()} onClick={()=>act("Clarification requested","Client question: "+q.trim())}>Request Clarification</Btn></div>
             </div> : <div className="note info" style={{ marginTop:12 }}>Your response: <b>{p.response}</b>. Accepting a proposal does not mean payment has been made.</div>}
           </> : <p className="muted">The artist has not sent a proposal yet. This section will update when it is ready.</p>}
