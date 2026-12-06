@@ -20,7 +20,9 @@ const executableHelperSource = helperSource
   .replace("function validateClientUpdateEvent(update: any, eventId: string, eventType: string): any {", "function validateClientUpdateEvent(update, eventId, eventType) {")
   .replace("function buildClientUpdateEmail(order: any, update: any, eventType: string, locale: string): { subject: string; html: string; text: string; locale: string } {", "function buildClientUpdateEmail(order, update, eventType, locale) {")
   .replace("async function sendClientUpdateEmail(db: any, order: any, update: any, eventType: string, locale: string, notification: any, delivery: typeof deliverEmail = deliverEmail): Promise<any> {", "async function sendClientUpdateEmail(db, order, update, eventType, locale, notification, delivery = deliverEmail) {")
-  .replace("const normalized: any =", "const normalized =");
+  .replace("const normalized: any =", "const normalized =")
+  .replace(/<(?:(?:number|string|any))>/g, "")
+  .replace(/:\s*(?:any\[\]|any|number|string)(?=\s*[,)=;])/g, "");
 const context = {
   clean: (v, max = 500) => typeof v === "string" ? v.trim().slice(0, max) : "",
   crypto: { randomUUID: () => "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" },
