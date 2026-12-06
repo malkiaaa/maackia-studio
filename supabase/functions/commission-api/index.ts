@@ -1,7 +1,7 @@
 // Malkiaa Studio commission API — staging
 // Public actions: submit, public_board, track, respond, upload, submit_review, public_reviews, get_site.
 // Owner-only actions: portfolio_upload, save_site, get_draft_site, save_draft_site, test, retry, reviews_admin_list, reviews_admin_update, reviews_admin_delete.
-// Owner-only actions: test, retry, reviews_admin_list, reviews_admin_update, reviews_admin_delete.
+// Owner-only actions: notify_update, set_client_updates_muted, test, retry, reviews_admin_list, reviews_admin_update, reviews_admin_delete.
 // Owner access is verified against public.admins.
 // Required Supabase secrets: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY.
 // Required email secrets: GAS_WEBHOOK_URL and GAS_WEBHOOK_SECRET (server-side only).
@@ -191,6 +191,10 @@ async function recordNotification(
     message: string;
     attempts: number;
     sent_at: string | null;
+    event_id?: string | null;
+    event_type?: string | null;
+    locale?: string | null;
+    error_code?: string | null;
   },
   existingId?: string,
 ) {
@@ -236,6 +240,10 @@ async function deliverEmail(
     existingId?: string;
     previousAttempts?: number;
     idempotencyKey?: string;
+    logRecipient?: string;
+    eventId?: string;
+    eventType?: string;
+    locale?: string;
   },
 ) {
   const webhookUrl = Deno.env.get("GAS_WEBHOOK_URL");
@@ -245,6 +253,7 @@ async function deliverEmail(
   const attempts = (input.previousAttempts || 0) + 1;
   let status = "failed";
   let message = "";
+  let errorCode: string | null = null;
 
   // The database log is the first duplicate guard. Apps Script also enforces
   // the same key under LockService, covering concurrent requests and log races.
@@ -320,23 +329,32 @@ async function deliverEmail(
               ? "Google returned HTML instead of the expected JSON response. Check commission-api logs for redirect and response details."
               : raw) ||
             "Webhook returned an invalid response.", 500);
+        errorCode = clean(result?.errorCode || result?.code, 80) ||
+          (/quota.{0,30}exhaust|exhaust.{0,30}quota/i.test(message) ? "QUOTA_EXHAUSTED" : null);
       }
     } catch (error) {
       message = "Google Apps Script request failed: " + clean((error as Error)?.message, 500);
     }
   }
 
-  const id = await recordNotification(db, {
+  const notificationValues: any = {
     order_id: input.orderId,
     kind: input.kind,
-    recipient,
+    recipient: input.logRecipient || recipient,
     status,
     message,
     attempts,
     sent_at: status === "sent" ? new Date().toISOString() : null,
-  }, input.existingId);
+  };
+  if (input.eventId) {
+    notificationValues.event_id = input.eventId;
+    notificationValues.event_type = input.eventType || null;
+    notificationValues.locale = input.locale || null;
+    notificationValues.error_code = status === "sent" ? null : errorCode;
+  }
+  const id = await recordNotification(db, notificationValues, input.existingId);
 
-  return { id, status, message, attempts, recipient, kind: input.kind };
+  return { id, status, message, attempts, recipient: input.logRecipient || recipient, kind: input.kind, errorCode };
 }
 
 const COMMISSION_TRACK_URL = "https://maackia-studio.vercel.app/#track";
@@ -668,71 +686,181 @@ async function sendCommissionEmails(db: any, order: any, form: any) {
 
 
 
-function orderUpdateEmailText(order: any, track: any, eventType: string, message: string) {
-  const labels: Record<string, string> = {
-    finished_art: "Your finished artwork has been delivered.",
-    proposal: "Your commission proposal is ready to review.",
-    progress: "There is a new progress update for your commission.",
-    status: "Your commission status has changed.",
-    manual: "There is a new update to your commission.",
-  };
-  const update = clean(message, 1200) || labels[eventType] || "There is an update to your commission.";
-  return [
-    "Malkiaa Studio",
-    "",
-    "Hello " + (clean(order?.form?.name, 120) || "there") + ",",
-    update,
-    "",
-    "Request details",
-    "Request ID: " + clean(order.id, 40),
-    "Service: " + clean(order.serviceTitle, 160),
-    "Current status: " + clean(track?.status || order.status || "Updated", 80),
-    "",
-    "View your latest commission details in Track Order on the Malkiaa Studio website.",
-    "If you have a question, reply directly to this email.",
-    "",
-    "Malkiaa Studio",
-    "Commission support · mmaackia@gmail.com"
-  ].join("\n");
+// CLIENT_UPDATE_EMAIL_HELPERS_START
+const CLIENT_UPDATE_EVENT_TYPES = new Set(["proposal", "progress", "status", "finished_art", "manual"]);
+const CLIENT_UPDATE_STATUSES = new Set(["Pending Review", "Reviewing", "Proposal Sent", "Awaiting Client Approval", "Awaiting Payment", "Paid", "In Progress", "Waiting for Feedback", "Revision", "Completed", "Cancelled", "Rejected"]);
+const CLIENT_UPDATE_GLOBAL_SENT_LIMIT_24H = 80;
+// Indonesian email copy is prepared but blocked until the owner approves the draft.
+const CLIENT_UPDATE_INDONESIAN_TEMPLATE_APPROVED = false; // DRAFT, menunggu persetujuan pemilik
+
+function maskEmail(value) {
+  const email = clean(value, 254).toLowerCase();
+  const parts = email.split("@");
+  if (parts.length !== 2) return "hidden";
+  const local = parts[0];
+  return (local.length > 1 ? local[0] + "***" : "*") + "@" + parts[1];
 }
 
-function orderUpdateEmailHtml(order: any, track: any, eventType: string, message: string) {
-  const id = escapeHtml(order.id);
-  const name = escapeHtml(clean(order.form?.name, 120) || "Client");
-  const service = escapeHtml(order.serviceTitle || "Commission");
-  const status = escapeHtml(track?.status || order.status || "Updated");
-  const safeMessage = escapeHtml(clean(message, 1200) || "A new update is available.").replace(/\n/g, "<br>");
-  const clientIntro = eventType === "finished_art"
-    ? "Your finished artwork has been delivered."
-    : eventType === "proposal"
-      ? "Your commission proposal is ready to review."
-      : "There is a new update to your commission.";
-  const body = "<p>Hello " + name + ",</p><p>" + clientIntro + "</p><p>" + safeMessage + "</p>" +
-    "<p><b>Request ID:</b> " + id + "<br><b>Service:</b> " + service + "<br><b>Current status:</b> " + status + "</p>" +
-    "<p>To track your order, open the Malkiaa Studio website and choose Track Order. Enter the Request ID above and the same email address used when submitting your commission. You can review proposal details, progress updates and delivered files there.</p>" +
-    "<p>Please keep this email for your records. If you have a question, reply directly to this email.</p>";
-  return "<!doctype html><html><body style='font-family:Arial,sans-serif;max-width:620px;margin:auto;padding:24px;color:#454B55'>" +
-    "<h2>Malkiaa Studio</h2>" + body +
-    "<p>Malkiaa Studio · Commission support<br>mmaackia@gmail.com</p></body></html>";
+function normalizeCommissionUpdates(updates, currentStatus, existingUpdates = []) {
+  if (!Array.isArray(updates)) throw new Error("Tracking updates must be an array.");
+  if (updates.length > 300) throw new Error("A commission can contain at most 300 tracking updates.");
+  const existing = Array.isArray(existingUpdates) ? existingUpdates : [];
+  const byId = new Map(existing.filter((item) => item && typeof item.id === "string").map((item) => [item.id, item]));
+  const usedIds = new Set();
+  return updates.map((item) => {
+    if (!item || typeof item !== "object" || Array.isArray(item)) throw new Error("Every tracking update must be an object.");
+    const from = clean(item.from, 20);
+    if (from !== "artist" && from !== "client") throw new Error("Tracking update sender must be artist or client.");
+    if (typeof item.text !== "string" || item.text.length > 1000) throw new Error("Tracking update text must be 1,000 characters or fewer.");
+    const kind = item.kind === undefined || item.kind === null || item.kind === ""
+      ? "manual"
+      : clean(item.kind, 30);
+    if (!CLIENT_UPDATE_EVENT_TYPES.has(kind)) throw new Error("Unknown tracking update kind.");
+    const at = clean(item.at, 50) || new Date().toISOString();
+    const signature = JSON.stringify([at, from, item.text, kind]);
+    const stored = (typeof item.id === "string" ? byId.get(item.id) : null) ||
+      existing.find((candidate) => candidate && candidate.id && !usedIds.has(candidate.id) &&
+        JSON.stringify([clean(candidate.at, 50), clean(candidate.from, 20), candidate.text, candidate.kind || "manual"]) === signature) || null;
+    const id = stored?.id || crypto.randomUUID();
+    usedIds.add(id);
+    const statusAtTime = stored
+      ? (CLIENT_UPDATE_STATUSES.has(stored.statusAtTime) ? stored.statusAtTime : undefined)
+      : currentStatus;
+    if (statusAtTime !== undefined && !CLIENT_UPDATE_STATUSES.has(statusAtTime)) {
+      throw new Error("Tracking update statusAtTime is invalid.");
+    }
+    const normalized = { id, at, from, text: item.text, kind };
+    if (statusAtTime) normalized.statusAtTime = statusAtTime;
+    return normalized;
+  });
 }
 
-async function sendOrderUpdateEmails(db: any, order: any, track: any, eventType: string, eventId: string, message: string) {
-  const config = await getEmailConfig(db);
-  const clientEmail = clean(order?.form?.email, 254).toLowerCase();
-  const results: any[] = [];
-  if (clientEmail) {
-    results.push(await deliverEmail(db, config, {
-      to: clientEmail,
-      subject: "[Malkiaa Studio] Commission Update — " + order.id,
-      html: orderUpdateEmailHtml(order, track, eventType, message),
-      text: orderUpdateEmailText(order, track, eventType, message),
-      orderId: order.id,
-      kind: "client_evt_" + eventType + "_" + eventId,
-      idempotencyKey: order.id + ":client:" + eventId,
-    }));
+function validateClientUpdateEvent(update, eventId, eventType) {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(eventId || ""))) {
+    throw new Error("A valid server-generated event ID is required.");
   }
-  return results;
+  if (!CLIENT_UPDATE_EVENT_TYPES.has(eventType)) throw new Error("Unknown client update event type.");
+  if (!update || update.id !== eventId) throw new Error("The requested update was not found.");
+  if (update.from !== "artist") throw new Error("Only artist updates can be emailed.");
+  if (update.kind !== eventType) throw new Error("The event type does not match the saved update.");
+  if (!CLIENT_UPDATE_STATUSES.has(update.statusAtTime)) {
+    throw new Error("This update has no valid status snapshot. Save a new update before emailing it.");
+  }
+  if (typeof update.text !== "string" || update.text.length > 1000) {
+    throw new Error("The saved update message is invalid or too long.");
+  }
+  if (/https?:\/\/|\bwww\./i.test(update.text)) {
+    throw new Error("Remove external URLs from the update before emailing it.");
+  }
+  return update;
 }
+
+function buildClientUpdateEmail(order, update, eventType, locale) {
+  const language = locale === "id" ? "id" : "en";
+  const id = commissionHeaderText(order?.id, 40);
+  const service = commissionSafeDisplayText(order?.serviceTitle, 160) || "Commission";
+  const name = commissionSafeDisplayText(order?.form?.name, 120) || (language === "id" ? "Client" : "Client");
+  const status = update.statusAtTime;
+  const message = commissionSafeDisplayText(update.text, 1000);
+  const copy = language === "id" ? {
+    subject: "Pembaruan komisi kamu (" + id + ") - Malkiaa Studio",
+    title: "Ada pembaruan untuk komisi kamu",
+    greeting: "Hai " + name + ",",
+    intro: {
+      proposal: "Proposal komisi kamu sudah siap untuk ditinjau.",
+      progress: "Ada pembaruan progres baru untuk komisi kamu.",
+      status: "Status komisi kamu saat itu: " + status + ".",
+      finished_art: "Finished Art kamu sudah siap.",
+      manual: "Ada pembaruan baru untuk komisi kamu."
+    }[eventType],
+    labels: ["ID Pesanan", "Layanan", "Status saat itu"],
+    button: "Lacak pesanan kamu",
+    footer: "Malkiaa Studio · Pembaruan komisi"
+  } : {
+    subject: "Update on your commission (" + id + ") - Malkiaa Studio",
+    title: "Your commission has an update",
+    greeting: "Hi " + name + ",",
+    intro: {
+      proposal: "Your commission proposal is ready to review.",
+      progress: "There is a new progress update for your commission.",
+      status: "Your commission status at that time was: " + status + ".",
+      finished_art: "Your finished artwork is ready.",
+      manual: "There is a new update to your commission."
+    }[eventType],
+    labels: ["Request ID", "Service", "Status at the time"],
+    button: "Track your order",
+    footer: "Malkiaa Studio · Commission updates"
+  };
+  const safeId = escapeHtml(id);
+  const safeService = escapeHtml(service);
+  const safeStatus = escapeHtml(status);
+  const safeName = escapeHtml(name);
+  const safeMessage = escapeHtml(message).replace(/\n/g, "<br>");
+  const html = "<!doctype html><html><body style='margin:0;padding:24px;background:#f1f2f4;font-family:Arial,sans-serif;color:#292720'>" +
+    "<table role='presentation' width='100%' cellspacing='0' cellpadding='0' style='max-width:620px;margin:0 auto;background:#ffffff;border:1px solid #e9e7e1;border-radius:14px'><tr><td style='padding:32px 28px'>" +
+    "<div style='font-size:13px;font-weight:700;letter-spacing:1px;color:#625f58'>MALKIAA STUDIO</div>" +
+    "<h1 style='font-size:24px;line-height:1.3;margin:20px 0;color:#292720'>" + escapeHtml(copy.title) + "</h1>" +
+    "<p style='font-size:15px;line-height:1.6;margin:0 0 12px'>"+ escapeHtml(copy.greeting) + "</p>" +
+    "<p style='font-size:15px;line-height:1.6;margin:0 0 16px'>" + escapeHtml(copy.intro) + "</p>" +
+    (message ? "<p style='font-size:14px;line-height:1.65;white-space:normal;margin:0 0 20px'>" + safeMessage + "</p>" : "") +
+    "<table role='presentation' width='100%' cellspacing='0' cellpadding='0' style='border-collapse:collapse;background:#fffefa;border:1px solid #e9e7e1'>" +
+    [["Request ID",safeId],["Service",safeService],["Status",safeStatus]].map((row,i) =>
+      "<tr><td style='padding:11px 12px;border-bottom:1px solid #e9e7e1;color:#625f58;font-size:13px;width:38%'>" + escapeHtml(copy.labels[i]) + "</td><td style='padding:11px 12px;border-bottom:1px solid #e9e7e1;color:#292720;font-size:14px;overflow-wrap:anywhere'>" + row[1] + "</td></tr>"
+    ).join("") + "</table>" +
+    "<p style='text-align:center;margin:24px 0 20px'><a href='" + COMMISSION_TRACK_URL + "' style='display:inline-block;background:#f4c84a;color:#292720;text-decoration:none;font-weight:700;padding:13px 22px;border-radius:8px'>" + escapeHtml(copy.button) + "</a></p>" +
+    "<p style='font-size:12px;line-height:1.5;color:#625f58;text-align:center;margin:0'>" + escapeHtml(copy.footer) + "</p>" +
+    "</td></tr></table></body></html>";
+  const text = [
+    "Malkiaa Studio",
+    "",
+    copy.title,
+    "",
+    copy.greeting,
+    "",
+    copy.intro,
+    ...(message ? ["", message] : []),
+    "",
+    copy.labels[0] + ": " + id,
+    copy.labels[1] + ": " + service,
+    copy.labels[2] + ": " + status,
+    "",
+    copy.button + ": " + COMMISSION_TRACK_URL,
+    "",
+    copy.footer
+  ].join("\n");
+  return { subject: commissionHeaderText(copy.subject, 240), html, text, locale: language };
+}
+
+async function sendClientUpdateEmail(db, order, update, eventType, locale, notification, delivery = deliverEmail) {
+  if (locale === "id" && !CLIENT_UPDATE_INDONESIAN_TEMPLATE_APPROVED) {
+    throw new Error("Indonesian update email copy is a draft pending owner approval.");
+  }
+  validateClientUpdateEvent(update, update?.id, eventType);
+  const config = await getEmailConfig(db);
+  const recipient = clean(order?.form?.email, 254).toLowerCase();
+  if (!recipient || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)) {
+    throw new Error("The saved commission does not have a valid client email.");
+  }
+  const rendered = buildClientUpdateEmail(order, update, eventType, locale);
+  const kind = "client_evt_" + eventType + "_" + update.id;
+  return await delivery(db, config, {
+    to: recipient,
+    subject: rendered.subject,
+    html: rendered.html,
+    text: rendered.text,
+    orderId: order.id,
+    kind,
+    idempotencyKey: order.id + ":client:" + update.id,
+    replyTo: commissionReplyTo(config),
+    existingId: notification?.id,
+    previousAttempts: Number(notification?.attempts) || 0,
+    eventId: update.id,
+    eventType,
+    locale: rendered.locale,
+    logRecipient: maskEmail(recipient)
+  });
+}
+// CLIENT_UPDATE_EMAIL_HELPERS_END
 
 async function addSignedFinalFileUrls(db: any, track: any) {
   const files = Array.isArray(track?.finalFiles) ? track.finalFiles : [];
@@ -977,7 +1105,17 @@ Deno.serve(async (req) => {
       for (const key of ["proposal", "updates", "finalFiles", "estimate", "custom"]) {
         if (Object.prototype.hasOwnProperty.call(trackPatch, key)) patch[key] = trackPatch[key];
       }
-      if (patch.updates !== undefined && !Array.isArray(patch.updates)) return json({ error: "Tracking updates must be an array." }, 400);
+      if (patch.updates !== undefined) {
+        if (!Array.isArray(patch.updates)) return json({ error: "Tracking updates must be an array." }, 400);
+        const { data: existingTrack, error: existingTrackError } = await db.from("order_tracks")
+          .select("updates").eq("id", id).maybeSingle();
+        if (existingTrackError || !existingTrack) return json({ error: "Tracking record was not found." }, 404);
+        try {
+          patch.updates = normalizeCommissionUpdates(patch.updates, status, existingTrack.updates || []);
+        } catch (error) {
+          return json({ error: clean((error as Error)?.message, 240) || "Tracking updates are invalid." }, 400);
+        }
+      }
       if (patch.finalFiles !== undefined && !Array.isArray(patch.finalFiles)) return json({ error: "Final artwork files must be an array." }, 400);
       if (patch.finalFiles !== undefined && patch.finalFiles.some((file: any) =>
         !file || typeof file !== "object" || Array.isArray(file) ||
@@ -1334,13 +1472,106 @@ Deno.serve(async (req) => {
       return json({ ok: true });
     }
 
+    if (action === "set_client_updates_muted") {
+      const owner = await requireOwner(req, db);
+      if (!owner.ok) return json({ error: owner.error }, owner.status);
+      const id = clean(body?.id, 40).toUpperCase();
+      if (!/^COMMISSION-[0-9]{4}-[0-9]{4,}$/.test(id) || typeof body?.muted !== "boolean") {
+        return json({ error: "A valid commission ID and boolean muted value are required." }, 400);
+      }
+      const { data: updated, error } = await db.from("commission_requests")
+        .update({ client_updates_muted: body.muted })
+        .eq("id", id)
+        .select("id,client_updates_muted")
+        .maybeSingle();
+      if (error) {
+        console.error("client update mute change failed", { id, error });
+        return json({ error: "Could not update the client email preference." }, 500);
+      }
+      if (!updated) return json({ error: "Commission request was not found." }, 404);
+      return json({ ok: true, id: updated.id, muted: updated.client_updates_muted === true });
+    }
+
     if (action === "notify_update") {
       const owner = await requireOwner(req, db);
       if (!owner.ok) return json({ error: owner.error }, owner.status);
+      const id = clean(body?.id, 40).toUpperCase();
+      const eventId = clean(body?.eventId, 36).toLowerCase();
+      const eventType = clean(body?.eventType, 30);
+      const locale = body?.locale === undefined ? "en" : body.locale;
+      if (!/^COMMISSION-[0-9]{4}-[0-9]{4,}$/.test(id)) return json({ error: "A valid commission ID is required." }, 400);
+      if (!CLIENT_UPDATE_EVENT_TYPES.has(eventType)) return json({ error: "Unknown client update event type.", code: "INVALID_EVENT_TYPE" }, 400);
+      if (locale !== "en" && locale !== "id") return json({ error: "Locale must be en or id.", code: "INVALID_LOCALE" }, 400);
+      if (locale === "id" && !CLIENT_UPDATE_INDONESIAN_TEMPLATE_APPROVED) {
+        return json({ error: "The Indonesian email template is a draft and is waiting for owner approval.", code: "ID_TEMPLATE_PENDING_APPROVAL" }, 409);
+      }
+
+      const { data: order, error: orderError } = await db.from("commission_requests")
+        .select("id,form,serviceTitle,status,client_updates_muted")
+        .eq("id", id).maybeSingle();
+      if (orderError || !order) return json({ error: "Commission request was not found." }, 404);
+      if (order.client_updates_muted === true) return json({ error: "Client update emails are muted for this commission.", code: "CLIENT_UPDATES_MUTED" }, 409);
+
+      const { data: track, error: trackError } = await db.from("order_tracks")
+        .select("id,updates").eq("id", id).maybeSingle();
+      if (trackError || !track) return json({ error: "Tracking record was not found." }, 404);
+      const update = (Array.isArray(track.updates) ? track.updates : []).find((item: any) => item?.id === eventId);
+      try {
+        validateClientUpdateEvent(update, eventId, eventType);
+      } catch (error) {
+        return json({ error: clean((error as Error)?.message, 240) || "The saved update cannot be emailed.", code: "INVALID_UPDATE_EVENT" }, 400);
+      }
+
+      const recipient = clean(order.form?.email, 254).toLowerCase();
+      if (!recipient || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)) {
+        return json({ error: "The saved commission does not have a valid client email.", code: "INVALID_RECIPIENT" }, 409);
+      }
+      const notificationKind = "client_evt_" + eventType + "_" + eventId;
+      const { data: reservation, error: reservationError } = await db.rpc("reserve_client_update_notification", {
+        p_order_id: id,
+        p_event_id: eventId,
+        p_event_type: eventType,
+        p_locale: locale,
+        p_kind: notificationKind,
+        p_recipient: maskEmail(recipient)
+      });
+      if (reservationError || !reservation) {
+        console.error("client update email reservation failed", { id, eventId, error: reservationError });
+        return json({ error: "Could not reserve this update email. No email was sent.", code: "RESERVATION_FAILED" }, 503);
+      }
+      if (reservation.code === "QUOTA_RESERVED") {
+        return json({ error: "The studio email safety limit has been reached for the last 24 hours. New client update emails are paused to reserve capacity for order confirmations.", code: "QUOTA_RESERVED" }, 429);
+      }
+      if (reservation.code === "ORDER_LIMIT") {
+        return json({ error: "This commission has reached the limit of five new update emails in the last 24 hours.", code: "ORDER_UPDATE_LIMIT" }, 429);
+      }
+      if (reservation.code === "ALREADY_SENT") {
+        return json({ ok: true, status: "sent", duplicate: true, notificationId: reservation.notification_id, message: "This update email was already sent." });
+      }
+      if (reservation.code === "IN_PROGRESS") {
+        return json({ error: "This update email is already being processed. Check the email history before trying again.", code: "EMAIL_IN_PROGRESS" }, 409);
+      }
+      if (reservation.code !== "RESERVED" || !reservation.notification_id) {
+        return json({ error: "The update email could not be reserved.", code: "RESERVATION_FAILED" }, 503);
+      }
+
+      const reservedLocale = reservation.locale === "id" ? "id" : "en";
+      const result = await sendClientUpdateEmail(db, order, update, eventType, reservedLocale, {
+        id: reservation.notification_id,
+        attempts: reservation.attempts
+      });
+      if (result.status === "sent") return json({ ok: true, status: "sent", notificationId: result.id, recipient: maskEmail(recipient), duplicate: result.duplicate === true });
+      const code = result.errorCode || "EMAIL_DELIVERY_FAILED";
       return json({
-        error: "Client update emails are disabled. Commission updates remain available in Track Order.",
-        code: "CLIENT_UPDATE_EMAILS_DISABLED",
-      }, 410);
+        ok: false,
+        status: "failed",
+        error: code === "QUOTA_EXHAUSTED"
+          ? "The Google Mail recipient quota is exhausted. This update is saved and can be retried after the quota resets."
+          : "The update email could not be sent. The saved event remains available for retry.",
+        code,
+        notificationId: result.id,
+        recipient: maskEmail(recipient)
+      }, code === "QUOTA_EXHAUSTED" ? 429 : 502);
     }
 
     if (action === "test") {
@@ -1368,11 +1599,38 @@ Deno.serve(async (req) => {
       if (orderError || !order) return json({ error: "Commission request was not found." }, 404);
       const results = [];
       const config = await getEmailConfig(db);
-      const failedOrderNotifications = (failed || []).filter(
-        (item: any) => item.kind === "client" || item.kind === "artist"
+      const { data: retryTrack, error: retryTrackError } = await db.from("order_tracks")
+        .select("updates").eq("id", id).maybeSingle();
+      if (retryTrackError || !retryTrack) return json({ error: "Tracking record was not found." }, 404);
+      const retryUpdates = Array.isArray(retryTrack.updates) ? retryTrack.updates : [];
+      const failedOrderNotifications = (failed || []).filter((item: any) =>
+        item.kind === "client" || item.kind === "artist" ||
+        (typeof item.kind === "string" && item.kind.startsWith("client_evt_") && item.event_id)
       );
       for (const item of failedOrderNotifications) {
         const isArtist = item.kind === "artist";
+        if (item.event_id && item.event_type) {
+          if (order.client_updates_muted === true) {
+            results.push({ id: item.id, status: "skipped", code: "CLIENT_UPDATES_MUTED" });
+            continue;
+          }
+          const update = retryUpdates.find((entry: any) => entry?.id === item.event_id);
+          if (!update || update.from !== "artist" || update.kind !== item.event_type ||
+              !CLIENT_UPDATE_STATUSES.has(update.statusAtTime)) {
+            results.push({ id: item.id, status: "failed", code: "SAVED_EVENT_NOT_FOUND" });
+            continue;
+          }
+          const locale = item.locale === "id" ? "id" : "en";
+          if (locale === "id" && !CLIENT_UPDATE_INDONESIAN_TEMPLATE_APPROVED) {
+            results.push({ id: item.id, status: "skipped", code: "ID_TEMPLATE_PENDING_APPROVAL" });
+            continue;
+          }
+          results.push(await sendClientUpdateEmail(db, order, update, item.event_type, locale, {
+            id: item.id,
+            attempts: Number(item.attempts) || 0
+          }));
+          continue;
+        }
         const html = isArtist
           ? creatorEmailHtml(order)
           : commissionEmailHtml(order, clean(order.form?.name, 120), commissionReplyTo(config));

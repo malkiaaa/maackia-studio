@@ -1,0 +1,132 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import vm from "node:vm";
+
+const source = fs.readFileSync(new URL("../supabase/functions/commission-api/index.ts", import.meta.url), "utf8");
+const migration = fs.readFileSync(new URL("../supabase/migrations/202612060001_client_update_emails.sql", import.meta.url), "utf8");
+const start = source.indexOf("// CLIENT_UPDATE_EMAIL_HELPERS_START");
+const end = source.indexOf("// CLIENT_UPDATE_EMAIL_HELPERS_END", start);
+assert.ok(start >= 0 && end > start, "production helper block must be present");
+const helperSource = source.slice(start + "// CLIENT_UPDATE_EMAIL_HELPERS_START".length, end);
+const context = {
+  clean: (v, max = 500) => typeof v === "string" ? v.trim().slice(0, max) : "",
+  crypto: { randomUUID: () => "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" },
+  commissionHeaderText: (v, max = 240) => String(v || "").replace(/[\r\n]+/g, " ").replace(/\s{2,}/g, " ").slice(0, max),
+  commissionSafeDisplayText: (v, max = 1000) => String(v || "").replace(/https?:\/\/\S+|\bwww\.\S+/gi, "[link omitted]").slice(0, max),
+  escapeHtml: (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" })[c]),
+  COMMISSION_TRACK_URL: "https://maackia-studio.vercel.app/#track",
+  commissionReplyTo: () => "",
+  getEmailConfig: async () => ({ fromName: "Malkiaa Studio" })
+};
+vm.runInNewContext(helperSource + "\nthis.helpers = { normalizeCommissionUpdates, validateClientUpdateEvent, buildClientUpdateEmail, sendClientUpdateEmail, CLIENT_UPDATE_EVENT_TYPES };", context);
+const h = context.helpers;
+const eventId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const baseUpdate = { id:eventId, at:"2026-12-06T10:00:00.000Z", from:"artist", text:"Sketch is ready.", kind:"progress", statusAtTime:"In Progress" };
+const order = { id:"COMMISSION-2099-0001", serviceTitle:"Illustration", status:"Completed", form:{ name:"Client", email:"private@example.test" } };
+
+test("D1: server assigns UUIDs and keeps only the update allowlist", () => {
+  const normalized = h.normalizeCommissionUpdates([{ from:"artist", at:"2026-12-06", text:"New sketch", kind:"progress", unexpected:"secret" }], "In Progress", []);
+  assert.equal(normalized[0].id, eventId);
+  assert.deepEqual(Object.keys(normalized[0]).sort(), ["at","from","id","kind","statusAtTime","text"].sort());
+  assert.equal(normalized[0].statusAtTime, "In Progress");
+});
+test("D1: legacy update IDs remain stable on a subsequent save", () => {
+  const first = h.normalizeCommissionUpdates([{ from:"artist", at:"2026-12-06", text:"Old update", kind:"manual" }], "In Progress", []);
+  const second = h.normalizeCommissionUpdates([{ from:"artist", at:"2026-12-06", text:"Old update", kind:"manual" }], "Completed", first);
+  assert.equal(second[0].id, first[0].id);
+  assert.equal(second[0].statusAtTime, first[0].statusAtTime);
+});
+test("D1: update without a saved ID cannot be sent", () => {
+  assert.throws(() => h.validateClientUpdateEvent({ ...baseUpdate, id:undefined }, eventId, "progress"), /not found/);
+});
+test("D1: client-authored update cannot be sent", () => {
+  assert.throws(() => h.validateClientUpdateEvent({ ...baseUpdate, from:"client" }, eventId, "progress"), /Only artist/);
+});
+test("D1: unknown kind is rejected during save", () => {
+  assert.throws(() => h.normalizeCommissionUpdates([{ from:"artist", text:"x", kind:"unknown" }], "In Progress", []), /Unknown tracking update kind/);
+});
+test("D1: event type must match the stored kind", () => {
+  assert.throws(() => h.validateClientUpdateEvent(baseUpdate, eventId, "manual"), /does not match/);
+});
+test("D1: event status snapshot is used instead of the order's current status", () => {
+  const rendered = h.buildClientUpdateEmail(order, baseUpdate, "progress", "en");
+  assert.match(rendered.text, /Status at the time: In Progress/);
+  assert.doesNotMatch(rendered.text, /Completed/);
+});
+test("D1: update text over 1,000 characters is rejected", () => {
+  assert.throws(() => h.normalizeCommissionUpdates([{ from:"artist", text:"x".repeat(1001) }], "In Progress", []), /1,000 characters/);
+});
+test("D1: recipient is read from the saved order; forged notification recipient is ignored", async () => {
+  let captured;
+  const db = { from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data:{ value:{ fromName:"Malkiaa Studio" } } }) }) }) }) };
+  await h.sendClientUpdateEmail(db, order, baseUpdate, "progress", "en", { id:"notification-id", recipient:"attacker@example.test" }, async (_db,_config,input) => { captured=input; return {status:"sent"}; });
+  assert.equal(captured.to, "private@example.test");
+  assert.notEqual(captured.to, "attacker@example.test");
+  assert.equal(captured.logRecipient, "p***@example.test");
+});
+test("D1: HTML escapes client-visible message content", () => {
+  const rendered = h.buildClientUpdateEmail(order, { ...baseUpdate, text:"<img src=x onerror=alert(1)>" }, "progress", "en");
+  assert.match(rendered.html, /&lt;img/);
+  assert.doesNotMatch(rendered.html, /onerror=/);
+});
+test("D1: only the fixed Track Order URL is linked", () => {
+  const rendered = h.buildClientUpdateEmail(order, baseUpdate, "progress", "en");
+  const links = [...rendered.html.matchAll(/href='([^']+)'/g)].map((m)=>m[1]);
+  assert.deepEqual(links, ["https://maackia-studio.vercel.app/#track"]);
+});
+test("D1: external URLs in saved update text are rejected", () => {
+  assert.throws(() => h.validateClientUpdateEvent({ ...baseUpdate, text:"See https://example.com" }, eventId, "progress"), /external URLs/);
+});
+test("D1: Indonesian template is explicitly marked as a draft pending owner approval", () => {
+  assert.match(source, /DRAFT, menunggu persetujuan pemilik/);
+  assert.match(source, /ID_TEMPLATE_PENDING_APPROVAL/);
+});
+test("D1: EN and ID render for every event type", () => {
+  for (const type of ["proposal","progress","status","finished_art","manual"]) {
+    for (const locale of ["en","id"]) {
+      const rendered = h.buildClientUpdateEmail(order, { ...baseUpdate, kind:type }, type, locale);
+      assert.ok(rendered.subject.length > 0);
+      assert.ok(rendered.html.includes("Request ID") || rendered.html.includes("ID Pesanan"));
+      assert.ok(rendered.text.includes("Malkiaa Studio"));
+    }
+  }
+});
+test("D1: all templates have balanced paragraph and table tags, with one intro paragraph", () => {
+  for (const type of ["proposal","progress","status","finished_art","manual"]) {
+    for (const locale of ["en","id"]) {
+      const rendered = h.buildClientUpdateEmail(order, { ...baseUpdate, kind:type }, type, locale);
+      for (const tag of ["html","body","table","tr","td","p"]) {
+        const open = (rendered.html.match(new RegExp("<" + tag + "(?:\\s|>)","gi")) || []).length;
+        const close = (rendered.html.match(new RegExp("</" + tag + ">","gi")) || []).length;
+        assert.equal(open, close, tag + " tags must balance");
+      }
+      const intros = locale === "id"
+        ? ["Proposal komisi kamu sudah siap untuk ditinjau.","Ada pembaruan progres baru untuk komisi kamu.","Status komisi kamu saat itu: In Progress.","Finished Art kamu sudah siap.","Ada pembaruan baru untuk komisi kamu."]
+        : ["Your commission proposal is ready to review.","There is a new progress update for your commission.","Your commission status at that time was: In Progress.","Your finished artwork is ready.","There is a new update to your commission."];
+      const intro = intros[["proposal","progress","status","finished_art","manual"].indexOf(type)];
+      assert.equal(rendered.html.split(">" + intro + "</p>").length - 1, 1);
+    }
+  }
+});
+test("D1: email has no prices, signed file URLs, internal notes or unrelated order data", () => {
+  for (const locale of ["en","id"]) {
+    const rendered = h.buildClientUpdateEmail(order, baseUpdate, "finished_art", locale);
+    assert.doesNotMatch(rendered.html + rendered.text, /Rp\s?\d|finalPrice|signedUrl|internal notes|incoming\//i);
+    assert.ok(rendered.text.includes("https://maackia-studio.vercel.app/#track"));
+  }
+});
+test("D1: global quota guard and order event limit are implemented in reservation SQL", () => {
+  assert.match(migration, /status = 'sent'[\s\S]*status = 'queued'[\s\S]*created_at >= pg_catalog\.now\(\) - interval '24 hours'[\s\S]*v_global_count >= 80/);
+  assert.match(migration, /where order_id = p_order_id[\s\S]*event_id is not null[\s\S]*created_at >= pg_catalog\.now\(\) - interval '24 hours'[\s\S]*v_order_count >= 5/);
+});
+test("D1: mute is an owner-only action separate from commission state sync", () => {
+  assert.match(source, /action === "set_client_updates_muted"/);
+  assert.match(source, /update\(\{ client_updates_muted: body\.muted \}\)/);
+  assert.doesNotMatch(source.slice(source.indexOf('action === "creator_save_commission"'), source.indexOf('action === "public_board"')), /client_updates_muted/);
+});
+test("D1: retry uses stored event ID and stored locale", () => {
+  assert.match(source, /item\.event_id && item\.event_type/);
+  assert.match(source, /const locale = item\.locale === "id" \? "id" : "en"/);
+  assert.match(source, /existingId: notification\?\.id/);
+});
