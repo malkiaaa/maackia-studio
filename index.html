@@ -43,11 +43,41 @@
 }
 @media (prefers-color-scheme: dark){
   :root:not([data-theme="light"]){
-    --bg:#FFFFFF; --card:#FFFFFF; --primary:#C8EEF7; --powder:#EAF9FD; --peach:#FFE485; --cyan:#9BE7FA; --ink:#2F4F5E; --muted:#4F6F7E; --line:rgba(47,79,94,.12); --shadow:0 10px 30px -12px rgba(155,231,250,.38); --side:#FFFFFF; --on-accent:#1E3640; --ok:#2F7D5B; --warn:#8A6418; --bad:#C45C70; color-scheme:light;
-  }
+    --bg:#0F1522; --card:#172033; --primary:#34466E; --powder:#1D2840; --peach:#F2CB6B; --cyan:#A9C6F5; --ink:#EEF1FA; --muted:#9AA5BF; --line:rgba(255,255,255,.09); --shadow:0 14px 34px -16px rgba(0,0,0,.6); --side:#121A2B; --on-accent:#1A1F2E; --ok:#2F7D5B; --warn:#8A6418; --bad:#C45C70; color-scheme:light;
+    --gold:#E8B93F;
+  --cyan-tint:rgba(143,180,240,.16);
+  --page-gradient-mid:#121A2B;
+  --page-gradient-end:#0F1522;
+  --page-radial-mid:rgba(140,130,220,.14);
+  --surface-profile:linear-gradient(145deg, #172033 0%, #121A2B 68%, #1D2840 100%);
+  --surface-profile-border:rgba(255,255,255,.10);
+  --surface-input:#0F1522;
+  --surface-menu:#172033;
+  --surface-toolbar:#172033;
+  --surface-dock:rgba(23,32,51,.97);
+  --surface-gallery-nav:rgba(23,32,51,.96);
+  --surface-home-reviews:linear-gradient(145deg, #121A2B 0%, #172033 62%, #1D2840 100%);
+  --surface-home-review-card:rgba(23,32,51,.92);
+  --surface-home-review-editor:rgba(23,32,51,.90);
+}
 }
 :root[data-theme="dark"]{
-  --bg:#FFFFFF; --card:#FFFFFF; --primary:#C8EEF7; --powder:#EAF9FD; --peach:#FFE485; --cyan:#9BE7FA; --ink:#2F4F5E; --muted:#4F6F7E; --line:rgba(47,79,94,.12); --shadow:0 10px 30px -12px rgba(155,231,250,.38); --side:#FFFFFF; --on-accent:#1E3640; --ok:#2F7D5B; --warn:#8A6418; --bad:#C45C70; color-scheme:light;
+  --bg:#0F1522; --card:#172033; --primary:#34466E; --powder:#1D2840; --peach:#F2CB6B; --cyan:#A9C6F5; --ink:#EEF1FA; --muted:#9AA5BF; --line:rgba(255,255,255,.09); --shadow:0 14px 34px -16px rgba(0,0,0,.6); --side:#121A2B; --on-accent:#1A1F2E; --ok:#2F7D5B; --warn:#8A6418; --bad:#C45C70; color-scheme:light;
+  --gold:#E8B93F;
+  --cyan-tint:rgba(143,180,240,.16);
+  --page-gradient-mid:#121A2B;
+  --page-gradient-end:#0F1522;
+  --page-radial-mid:rgba(140,130,220,.14);
+  --surface-profile:linear-gradient(145deg, #172033 0%, #121A2B 68%, #1D2840 100%);
+  --surface-profile-border:rgba(255,255,255,.10);
+  --surface-input:#0F1522;
+  --surface-menu:#172033;
+  --surface-toolbar:#172033;
+  --surface-dock:rgba(23,32,51,.97);
+  --surface-gallery-nav:rgba(23,32,51,.96);
+  --surface-home-reviews:linear-gradient(145deg, #121A2B 0%, #172033 62%, #1D2840 100%);
+  --surface-home-review-card:rgba(23,32,51,.92);
+  --surface-home-review-editor:rgba(23,32,51,.90);
 }
 *{box-sizing:border-box}
 [data-ed]{cursor:text;border-radius:8px;transition:outline-color .15s}[data-ed]:hover{outline:2px dashed var(--cyan);outline-offset:3px}[data-ed]:focus{outline:2px solid var(--cyan);outline-offset:3px;background:color-mix(in srgb,var(--cyan) 14%,transparent)}
@@ -410,10 +440,25 @@ textarea.in{min-height:96px;resize:vertical}
 /* Pastel blue, soft yellow and white theme */
 :root, :root[data-theme="dark"] {
   color-scheme: light;
-  --bg:#FFFFFF; --card:#FFFFFF; --primary:#C8EEF7; --powder:#EAF9FD;
-  --peach:#FFE485; --cyan:#9BE7FA; --ink:#2F4F5E; --muted:#4F6F7E;
-  --line:rgba(47,79,94,.12); --shadow:0 10px 30px -12px rgba(155,231,250,.38);
-  --on-accent:#1E3640; --side:#FFFFFF; --ok:#2F7D5B; --warn:#8A6418; --bad:#C45C70;
+  --bg:#0F1522; --card:#172033; --primary:#34466E; --powder:#1D2840;
+  --peach:#F2CB6B; --cyan:#A9C6F5; --ink:#EEF1FA; --muted:#9AA5BF;
+  --line:rgba(255,255,255,.09); --shadow:0 14px 34px -16px rgba(0,0,0,.6);
+  --on-accent:#1A1F2E; --side:#121A2B; --ok:#2F7D5B; --warn:#8A6418; --bad:#C45C70;
+  --gold:#E8B93F;
+  --cyan-tint:rgba(143,180,240,.16);
+  --page-gradient-mid:#121A2B;
+  --page-gradient-end:#0F1522;
+  --page-radial-mid:rgba(140,130,220,.14);
+  --surface-profile:linear-gradient(145deg, #172033 0%, #121A2B 68%, #1D2840 100%);
+  --surface-profile-border:rgba(255,255,255,.10);
+  --surface-input:#0F1522;
+  --surface-menu:#172033;
+  --surface-toolbar:#172033;
+  --surface-dock:rgba(23,32,51,.97);
+  --surface-gallery-nav:rgba(23,32,51,.96);
+  --surface-home-reviews:linear-gradient(145deg, #121A2B 0%, #172033 62%, #1D2840 100%);
+  --surface-home-review-card:rgba(23,32,51,.92);
+  --surface-home-review-editor:rgba(23,32,51,.90);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) { color-scheme: light; }
@@ -639,20 +684,48 @@ button,.btn{white-space:normal}
 
 /* Malkiaa Studio UI refinement — keep the pastel cyan/yellow identity. */
 :root[data-theme="dark"]{
-  --bg:#172A33;--card:#203943;--primary:#315B68;--powder:#294650;
-  --peach:#FFE485;--gold:#FFD14C;--cyan:#9BE7FA;--ink:#F0FAFC;
-  --muted:#B6CFD6;--line:rgba(210,239,245,.15);
-  --shadow:0 14px 34px -16px rgba(0,0,0,.55);--side:#1C323C;
-  --on-accent:#17313B;color-scheme:dark;
+  --bg:#0F1522;--card:#172033;--primary:#34466E;--powder:#1D2840;
+  --peach:#F2CB6B;--gold:#E8B93F;--cyan:#A9C6F5;--ink:#EEF1FA;
+  --muted:#9AA5BF;--line:rgba(255,255,255,.09);
+  --shadow:0 14px 34px -16px rgba(0,0,0,.6);--side:#121A2B;
+  --on-accent:#1A1F2E;color-scheme:dark;
+  --cyan-tint:rgba(143,180,240,.16);
+  --page-gradient-mid:#121A2B;
+  --page-gradient-end:#0F1522;
+  --page-radial-mid:rgba(140,130,220,.14);
+  --surface-profile:linear-gradient(145deg, #172033 0%, #121A2B 68%, #1D2840 100%);
+  --surface-profile-border:rgba(255,255,255,.10);
+  --surface-input:#0F1522;
+  --surface-menu:#172033;
+  --surface-toolbar:#172033;
+  --surface-dock:rgba(23,32,51,.97);
+  --surface-gallery-nav:rgba(23,32,51,.96);
+  --surface-home-reviews:linear-gradient(145deg, #121A2B 0%, #172033 62%, #1D2840 100%);
+  --surface-home-review-card:rgba(23,32,51,.92);
+  --surface-home-review-editor:rgba(23,32,51,.90);
 }
 @media(prefers-color-scheme:dark){
   :root:not([data-theme="light"]){
-    --bg:#172A33;--card:#203943;--primary:#315B68;--powder:#294650;
-    --peach:#FFE485;--gold:#FFD14C;--cyan:#9BE7FA;--ink:#F0FAFC;
-    --muted:#B6CFD6;--line:rgba(210,239,245,.15);
-    --shadow:0 14px 34px -16px rgba(0,0,0,.55);--side:#1C323C;
-    --on-accent:#17313B;color-scheme:dark;
-  }
+    --bg:#0F1522;--card:#172033;--primary:#34466E;--powder:#1D2840;
+    --peach:#F2CB6B;--gold:#E8B93F;--cyan:#A9C6F5;--ink:#EEF1FA;
+    --muted:#9AA5BF;--line:rgba(255,255,255,.09);
+    --shadow:0 14px 34px -16px rgba(0,0,0,.6);--side:#121A2B;
+    --on-accent:#1A1F2E;color-scheme:dark;
+    --cyan-tint:rgba(143,180,240,.16);
+  --page-gradient-mid:#121A2B;
+  --page-gradient-end:#0F1522;
+  --page-radial-mid:rgba(140,130,220,.14);
+  --surface-profile:linear-gradient(145deg, #172033 0%, #121A2B 68%, #1D2840 100%);
+  --surface-profile-border:rgba(255,255,255,.10);
+  --surface-input:#0F1522;
+  --surface-menu:#172033;
+  --surface-toolbar:#172033;
+  --surface-dock:rgba(23,32,51,.97);
+  --surface-gallery-nav:rgba(23,32,51,.96);
+  --surface-home-reviews:linear-gradient(145deg, #121A2B 0%, #172033 62%, #1D2840 100%);
+  --surface-home-review-card:rgba(23,32,51,.92);
+  --surface-home-review-editor:rgba(23,32,51,.90);
+}
 }
 html,body{max-width:100%;overflow-x:hidden}
 #root,.shell,.main,.main-inner,.page,.panel{min-width:0;max-width:100%}
@@ -1580,6 +1653,78 @@ html.is-android .home-dashboard > .home-intro-card::before {
   .commission-board-page .schedule-day-markers{width:68%;gap:2px}
   .commission-board-page .schedule-day-markers i{height:3px;min-width:2px}
   .commission-board-page .schedule-day-markers small{font-size:8px}
+}
+
+/* Dark palette interaction states — keep blue as a soft selection tint. */
+:root[data-theme="dark] .nav button[aria-current="page"],
+:root[data-theme="dark] .bnav button[aria-current="page"],
+:root[data-theme="dark] .chip[aria-pressed="true"],
+:root[data-theme="dark] .btn.cyan,
+:root[data-theme="dark] .seg button[aria-pressed="true"],
+:root[data-theme="dark] .track-overview-stages .stage:not(.is-active),
+:root[data-theme="dark] .workflow-revision-toggle[aria-expanded="true"]{
+  background:var(--cyan-tint)!important;
+  color:var(--cyan)!important;
+  border:0.5px solid rgba(169,198,245,.3)!important;
+  box-shadow:none!important;
+}
+:root[data-theme="dark] .page > .seg button[aria-pressed="true"]{
+  background:var(--cyan-tint)!important;
+  color:var(--cyan)!important;
+  border:0.5px solid rgba(169,198,245,.3)!important;
+}
+:root[data-theme="dark] .quick-tab[aria-pressed="true"],
+:root[data-theme="dark] .step-jumps .chip[aria-pressed="true"],
+:root[data-theme="dark] .btn.peach{
+  background:var(--peach)!important;
+  color:var(--on-accent)!important;
+}
+:root[data-theme="dark] .btn.peach{box-shadow:0 8px 18px -10px var(--peach)}
+:root[data-theme="dark] .workflow-page .step .n{
+  background:rgba(242,203,107,.16)!important;
+  color:var(--peach)!important;
+  border:0!important;
+}
+:root[data-theme="dark] body::before{
+  background:
+    radial-gradient(ellipse at 12% 8%,var(--page-radial-mid) 0%,transparent 66%),
+    linear-gradient(180deg,var(--bg) 0%,var(--page-gradient-mid) 54%,var(--page-gradient-end) 100%)!important;
+}
+@media(prefers-color-scheme:dark){
+  :root:not([data-theme="light"]) .nav button[aria-current="page"],
+  :root:not([data-theme="light"]) .bnav button[aria-current="page"],
+  :root:not([data-theme="light"]) .chip[aria-pressed="true"],
+  :root:not([data-theme="light"]) .btn.cyan,
+  :root:not([data-theme="light"]) .seg button[aria-pressed="true"],
+  :root:not([data-theme="light"]) .track-overview-stages .stage:not(.is-active),
+  :root:not([data-theme="light"]) .workflow-revision-toggle[aria-expanded="true"]{
+    background:var(--cyan-tint)!important;
+    color:var(--cyan)!important;
+    border:0.5px solid rgba(169,198,245,.3)!important;
+    box-shadow:none!important;
+  }
+  :root:not([data-theme="light"]) .page > .seg button[aria-pressed="true"]{
+    background:var(--cyan-tint)!important;
+    color:var(--cyan)!important;
+    border:0.5px solid rgba(169,198,245,.3)!important;
+  }
+  :root:not([data-theme="light"]) .quick-tab[aria-pressed="true"],
+  :root:not([data-theme="light"]) .step-jumps .chip[aria-pressed="true"],
+  :root:not([data-theme="light"]) .btn.peach{
+    background:var(--peach)!important;
+    color:var(--on-accent)!important;
+  }
+  :root:not([data-theme="light"]) .btn.peach{box-shadow:0 8px 18px -10px var(--peach)}
+  :root:not([data-theme="light"]) .workflow-page .step .n{
+    background:rgba(242,203,107,.16)!important;
+    color:var(--peach)!important;
+    border:0!important;
+  }
+  :root:not([data-theme="light"]) body::before{
+    background:
+      radial-gradient(ellipse at 12% 8%,var(--page-radial-mid) 0%,transparent 66%),
+      linear-gradient(180deg,var(--bg) 0%,var(--page-gradient-mid) 54%,var(--page-gradient-end) 100%)!important;
+  }
 }
 </style>
 
