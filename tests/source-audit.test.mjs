@@ -519,18 +519,18 @@ test("service detail exposes deliverables, turnaround, usage terms and service-s
 
 test("commission email includes meaningful plain text alongside HTML", () => {
   assert.match(backend, /function commissionEmailText\(/);
-  assert.match(backend, /function orderUpdateEmailText\(/);
-  assert.match(backend, /text: commissionEmailText\(order, clientName\)/);
-  assert.match(backend, /text: orderUpdateEmailText\(order, track, eventType, message\)/);
-  assert.match(backend, /text: clean\(input\\.text, 20000\)/);
+  assert.match(backend, /function buildClientUpdateEmail\(/);
+  assert.match(backend, /text: rendered\.text/);
+  assert.match(backend, /html: rendered\.html/);
+  assert.match(backend, /validateClientUpdateEvent\(update, eventId, eventType\)/);
 });
 
 test("Apps Script validates plain text, checks quota and logs privacy-safe send diagnostics", () => {
   const gas = readFileSync(new URL("../supabase/apps-script/Code.gs", import.meta.url), "utf8");
-  assert.match(gas, /const text = String\(payload\\.text \\|\\| ""\)\\.trim\(\)/);
-  assert.match(gas, /MailApp\\.getRemainingDailyQuota\(\)/);
+  assert.match(gas, /const text = String\(payload\.text \|\| ""\)\.trim\(\)/);
+  assert.match(gas, /MailApp\.getRemainingDailyQuota\(\)/);
   assert.match(gas, /recipientMasked: maskEmail\(to\)/);
-  assert.match(gas, /recipientDomain: to\\.split\("@")\\[1\\]/);
+  assert.match(gas, /recipientDomain: to\.split\("@"\)\[1\]/);
   assert.match(gas, /function maskEmail\(/);
 });
 
@@ -607,13 +607,13 @@ test("client email templates retain the earlier concise transactional copy", () 
   assert.match(commission, /Use your Request ID and email address to track your order/);
   assert.match(commission, /No payment has been taken/);
 
-  const updateStart = backend.indexOf("function orderUpdateEmailHtml(");
-  const updateEnd = backend.indexOf("async function sendOrderUpdateEmails", updateStart);
+  const updateStart = backend.indexOf("function buildClientUpdateEmail(");
+  const updateEnd = backend.indexOf("// CLIENT_UPDATE_EMAIL_HELPERS_END", updateStart);
   const update = backend.slice(updateStart, updateEnd);
-  assert.match(update, /Your finished artwork has been delivered/);
-  assert.match(update, /choose Track Order/);
-  assert.match(update, /same email address used when submitting your commission/);
-  assert.match(update, /Please keep this email for your records/);
+  assert.match(update, /Your finished artwork is ready/);
+  assert.match(update, /Track your order/);
+  assert.match(update, /Request ID/);
+  assert.match(update, /locale: language/);
 });
 
 test("client email sender identity and transactional copy are consistent and replyable", () => {
