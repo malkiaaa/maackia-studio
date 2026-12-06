@@ -500,8 +500,6 @@ function commissionEmailHtml(order: any, clientName: string, replyTo = "") {
     "</table>" +
     (price === "To be confirmed" ? "" : "<p style='margin:8px 0 0;color:#625f58;font-size:13px;line-height:1.5;'>The final price will be confirmed after we review your request.</p>") +
     "<p style='margin:22px 0 22px;'>Thank you for trusting Malkiaa Studio. We will put our best into making your commission something you will love.</p>" +
-    "</table>" +
-    "<p style='margin:22px 0 22px;'>Thank you for trusting Malkiaa Studio. We will put our best into making your commission something you will love.</p>" +
     "<table role='presentation' cellpadding='0' cellspacing='0' border='0' align='center' style='margin:0 auto 12px;border-collapse:separate;border-spacing:0;'>" +
     "<tr><td align='center' bgcolor='#f4c84a' style='background-color:#f4c84a;border-radius:9px;'>" +
     "<a href='" + COMMISSION_TRACK_URL + "' style='display:inline-block;padding:15px 28px;border:1px solid #e2b63c;border-radius:9px;background-color:#f4c84a;color:#1f1a0a;font-family:Arial,Helvetica,sans-serif;font-size:15px;font-weight:700;line-height:1.2;text-decoration:none;text-align:center;'>Track your order</a>" +
