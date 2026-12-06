@@ -4521,7 +4521,9 @@ function SupabaseDbPanel() {
 /* ---- Email Notifications sub-panel ---- */
 function isVercelPreviewDeployment() {
   const host = String(window.location.hostname || "").toLowerCase();
-  return host.endsWith(".vercel.app") && host.includes("-git-");
+  // Permit writes only on the canonical production hostname; block branch aliases
+  // and immutable deployment URLs, which do not always contain the branch name.
+  return host.endsWith(".vercel.app") && host !== "maackia-studio.vercel.app";
 }
 function assertClientUpdateWriteAllowed() {
   if (isVercelPreviewDeployment()) throw new Error("Write actions are disabled on Vercel Preview because it shares the Production Supabase database. Use a separate test environment.");
