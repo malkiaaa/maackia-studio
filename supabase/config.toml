@@ -1,5 +1,0 @@
-# Supabase Edge Function configuration
-# The function performs its own owner checks for Creator-only actions.
-# Public visitor actions use the publishable key; owner actions require a valid user session.
-[functions.commission-api]
-verify_jwt = false

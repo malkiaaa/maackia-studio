@@ -341,6 +341,8 @@ textarea.in{min-height:96px;resize:vertical}
 .ib:disabled{opacity:.35;cursor:not-allowed}
 .ib.on{background:var(--peach);color:#1E3640}
 .ib.bad:hover:not(:disabled){background:var(--bad);color:#fff}
+.commission-file-remove{width:44px;min-width:44px;height:44px;}
+.commission-upload-input{min-height:44px;padding:8px;}
 .imgpick{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
 .imgpick .pv{width:84px;height:84px;border-radius:20px;overflow:hidden;background:var(--powder);display:grid;place-items:center;flex:none;color:var(--muted)}
 .imgpick .pv img{width:100%;height:100%;object-fit:cover}
@@ -5713,6 +5715,43 @@ function ServiceDetail({ id, go, lang }) {
 /* ---- visitor: request form */
 const STEPS = ["Client", "Details", "References", "Add-ons", "License", "Deadline", "Display", "Review"];
 const F0 = { name: "", email: "", username: "", ig: "", x: "", tt: "", yt: "", other: "", want: "", type: "", chars: 1, cname: "", lore: "", pers: "", pose: "", mood: "", style: "", bg: "", extra: "", files: [], urls: "", tier: "", addons: {}, license: "personal", deadline: "", rush: "No", platform: "", commNote: "", display: "", more: "", tos: false };
+/* Commission reference file classification and client-side upload limits. */
+const COMMISSION_FILE_LIMITS = { pose: 5, reference: 10, total: 15, bytes: 10 * 1024 * 1024 };
+function commissionFileKind(file) {
+  return file && file.kind === "pose" ? "pose" : "reference";
+}
+function commissionFileCounts(files) {
+  const counts = { pose: 0, reference: 0, total: 0 };
+  (Array.isArray(files) ? files : []).forEach((file) => {
+    counts[commissionFileKind(file)] += 1;
+    counts.total += 1;
+  });
+  return counts;
+}
+function planCommissionFileUploads(existingFiles, selectedFiles, requestedKind) {
+  const kind = requestedKind === "pose" ? "pose" : "reference";
+  const counts = commissionFileCounts(existingFiles);
+  const accepted = [], rejected = [];
+  for (const file of Array.from(selectedFiles || [])) {
+    if (!/^(image\/(png|jpeg|webp|gif)|application\/pdf)$/.test(String(file && file.type || ""))) {
+      rejected.push({ file, reason: "type" });
+    } else if (!Number.isFinite(file.size) || file.size < 0 || file.size > COMMISSION_FILE_LIMITS.bytes) {
+      rejected.push({ file, reason: "size" });
+    } else if (counts.total >= COMMISSION_FILE_LIMITS.total) {
+      rejected.push({ file, reason: "total" });
+    } else if (counts[kind] >= COMMISSION_FILE_LIMITS[kind]) {
+      rejected.push({ file, reason: kind });
+    } else {
+      accepted.push(file);
+      counts[kind] += 1;
+      counts.total += 1;
+    }
+  }
+  return { accepted, rejected, counts };
+}
+function removeCommissionFileById(files, id) {
+  return (Array.isArray(files) ? files : []).filter((file) => !file || file.id !== id);
+}
 function Sum({ s, sel, lang }) {
   const c = calc(s, sel);
   return (
@@ -5730,22 +5769,49 @@ function Sum({ s, sel, lang }) {
 function OrderFlow({ id, go, lang }) {
   const s = CONFIG.services.find((a) => a.id === id);
   const [f, setF] = useState(() => { const x = s ? X(s) : SVC_DEF, a = {}; x.addons.forEach((d) => { if (d.required) a[d.id] = 1; }); return { ...F0, addons: a, want: s ? s.title : "" }; });
-  const [step, setStep] = useState(0); const [err, setErr] = useState({}); const [busy, setBusy] = useState(false); const [fail, setFail] = useState(""); const [done, setDone] = useState(null); const [up, setUp] = useState("");
+  const [step, setStep] = useState(0); const [err, setErr] = useState({}); const [busy, setBusy] = useState(false); const [fail, setFail] = useState(""); const [done, setDone] = useState(null); const [up, setUp] = useState(""); const [upKind, setUpKind] = useState("reference"); const [uploading, setUploading] = useState(false);
   if (!s) return <div className="page"><PageHead crumb="ORDER" title="Service not found" /><Btn onClick={() => go("services")}>Back to services</Btn></div>;
   const x = X(s), form = { ...f, want: s.title }, c = calc(s, f), set = (k) => (v) => { setF((p) => ({ ...p, [k]: v })); setErr((e) => ({ ...e, [k]: "" })); };
   const check = (n) => { const e = {}; if (n === 0) { if (!f.name.trim()) e.name = "Please enter your name."; if (!/^\S+@\S+\.\S+$/.test(f.email.trim())) e.email = "Please enter a valid email address."; } if (n === 1) { if (typeof form.want !== "string" || form.want !== s.title) e.want = "Service selection is invalid. Please return to services and choose it again."; if (!f.tier) e.tier = "Choose a commission type."; } if (n === 3) x.addons.forEach((a) => { if (a.required && !(f.addons[a.id] > 0)) e["a" + a.id] = a.name + " is required."; }); if (n === 6 && !f.display) e.display = "Please choose one option."; if (n === 7 && !f.tos) e.tos = "You must agree to the Terms of Service."; setErr(e); return !Object.keys(e).length; };
   const next = () => { if (check(step)) { setStep(step + 1); window.scrollTo({ top: 0 }); } };
-  const pickFiles = async (e) => {
+  const pickFiles = async (e, requestedKind) => {
     const list = [...(e.target.files || [])]; e.target.value = "";
-    for (const file of list) {
-      if (file.size > 10 * 1024 * 1024) { setUp(file.name + " is larger than 10 MB."); continue; }
-      if (!/^(image\/(png|jpeg|webp|gif)|application\/pdf)$/.test(file.type)) { setUp(file.name + " is not a PNG, JPG, WebP, GIF or PDF file."); continue; }
-      setUp("Uploading " + file.name + "...");
-      try {
-        const ref = await Store.uploadReference(file, "pending");
-        setF((p) => ({ ...p, files: p.files.concat([ref]) }));
-        setUp("");
-      } catch (x2) { setUp("Could not upload " + file.name + ": " + (x2 && x2.message || "unknown error")); }
+    if (!list.length) return;
+    const kind = requestedKind === "pose" ? "pose" : "reference";
+    let plannedFiles = Array.isArray(f.files) ? f.files.slice() : [];
+    let lastError = "";
+    const fileName = (file) => file.name || (lang === "id" ? "File tanpa nama" : "Unnamed file");
+    const limitMessage = (reason, file) => {
+      const name = fileName(file);
+      if (reason === "type") return lang === "id" ? name + " bukan file PNG, JPG, WebP, GIF, atau PDF." : name + " is not a PNG, JPG, WebP, GIF or PDF file.";
+      if (reason === "size") return lang === "id" ? name + " melebihi batas 10 MB." : name + " is larger than 10 MB.";
+      if (reason === "pose") return lang === "id" ? "Maksimal 5 file referensi pose." : "You can upload up to 5 pose reference files.";
+      if (reason === "reference") return lang === "id" ? "Maksimal 10 file referensi umum." : "You can upload up to 10 general reference files.";
+      return lang === "id" ? "Maksimal 15 file untuk seluruh referensi." : "You can upload up to 15 reference files in total.";
+    };
+    setUploading(true); setUpKind(kind); setUp("");
+    try {
+      for (const file of list) {
+        const plan = planCommissionFileUploads(plannedFiles, [file], kind);
+        if (!plan.accepted.length) {
+          lastError = limitMessage(plan.rejected[0].reason, file);
+          setUp(lastError);
+          continue;
+        }
+        setUp((lang === "id" ? "Mengunggah " : "Uploading ") + fileName(file) + "...");
+        try {
+          const ref = await Store.uploadReference(file, "pending");
+          const tagged = { ...ref, kind };
+          plannedFiles.push(tagged);
+          setF((p) => ({ ...p, files: (Array.isArray(p.files) ? p.files : []).concat([tagged]) }));
+        } catch (x2) {
+          lastError = (lang === "id" ? "Gagal mengunggah " : "Could not upload ") + fileName(file) + ": " + (x2 && x2.message || (lang === "id" ? "kesalahan tidak diketahui" : "unknown error"));
+          setUp(lastError);
+        }
+      }
+    } finally {
+      setUp(lastError);
+      setUploading(false);
     }
   };
   const validateAll = () => {
@@ -5782,6 +5848,11 @@ function OrderFlow({ id, go, lang }) {
   };
   const tx = (k, l, o = {}) => <TextIn label={l} value={f[k]} onChange={set(k)} className={o.full ? "full" : ""} multiline={o.ml} placeholder={o.ph} hint={err[k] || o.hint} />;
   const radios = (k, l, opts) => <Field label={l} className="full"><div className="chips">{opts.map((o) => <label key={o} className="chip" aria-pressed={f[k] === o} style={{ cursor: "pointer" }}><input type="radio" name={k} checked={f[k] === o} onChange={() => set(k)(o)} style={{ marginRight: 6 }} />{o}</label>)}</div>{err[k] && <div className="err">{err[k]}</div>}</Field>;
+  const fileList = (kind) => {
+    const files = (Array.isArray(f.files) ? f.files : []).filter((file) => commissionFileKind(file) === kind);
+    if (!files.length) return <p className="muted full">{kind === "pose" ? (lang === "id" ? "Belum ada referensi pose yang diunggah." : "No pose references uploaded yet.") : (lang === "id" ? "Belum ada referensi yang diunggah." : "No references uploaded yet.")}</p>;
+    return <div className="list full">{files.map((fl) => <div key={fl.id} className="rowi">{String(fl.type || "").startsWith("image/") ? <div className="thumb"><img src={fl.url} alt="" /></div> : <Icon name="file" />}<div className="grow"><b>{fl.name || (lang === "id" ? "File" : "File")}</b><small className="muted">{(Number(fl.size || 0) / 1024).toFixed(0)} KB · {lang === "id" ? "diunggah" : "uploaded"}</small></div><button type="button" className="ib bad commission-file-remove" onClick={() => setF((p) => ({ ...p, files: removeCommissionFileById(p.files, fl.id) }))} aria-label={(lang === "id" ? "Hapus " : "Remove ") + (fl.name || "file")}><Icon name="x" /></button></div>)}</div>;
+  };
   if (done) return (
     <div className="page"><div className="card tint" style={{ textAlign: "center", padding: 32 }}>
       <h2>Your commission request has been submitted!</h2>
@@ -5807,20 +5878,24 @@ function OrderFlow({ id, go, lang }) {
           <button type="button" className="ib" disabled={Number(f.chars) >= 20} onClick={() => set("chars")(Math.min(20, Number(f.chars || 1) + 1))} aria-label="Add one character">+</button>
           <b>{f.chars} / 20</b>
         </div>
-      </Field>{tx("cname", "Character name")}{tx("lore", "Character lore / background", { ml: true, full: true })}{tx("pers", "Character personality", { ml: true, full: true })}{tx("pose", "Pose preference")}{tx("mood", "Expression / mood")}{tx("style", "Art style preference", { full: true })}
+      </Field>{tx("cname", "Character name")}{tx("lore", "Character lore / background", { ml: true, full: true })}{tx("pers", "Character personality", { ml: true, full: true })}{tx("pose", "Pose preference")}
+      <Field label={lang === "id" ? "Unggah gambar referensi pose" : "Upload pose reference"} className="full" hint={lang === "id" ? "Opsional · PNG, JPG, WebP, GIF, atau PDF · maksimal 10 MB per file · maksimal 5 file." : "Optional · PNG, JPG, WebP, GIF or PDF · up to 10 MB each · maximum 5 files."}><input type="file" multiple accept="image/png,image/jpeg,image/webp,image/gif,application/pdf" onChange={(e) => pickFiles(e, "pose")} disabled={uploading} className="in commission-upload-input" /></Field>
+      {up && upKind === "pose" && <div className="note info full" role="status">{up}</div>}
+      {fileList("pose")}
+      {tx("mood", "Expression / mood")}{tx("style", "Art style preference", { full: true })}
       {radios("bg", "Background preference", ["Transparent", "Simple Background", "Detailed Background", "Custom"])}{tx("extra", "Additional details", { ml: true, full: true })}</div>,
     <div className="form" key="2">
-      <Field label="Upload references" className="full" hint="Character references, moodboards, pose, outfit and color references. PNG, JPG, WebP, GIF or PDF, up to 10 MB each."><input type="file" multiple accept="image/png,image/jpeg,image/webp,image/gif,application/pdf" onChange={pickFiles} className="in" /></Field>
-      {up && <div className="note info full">{up}</div>}
-      <div className="list full">{f.files.map((fl) => <div key={fl.id} className="rowi">{fl.type.startsWith("image/") ? <div className="thumb"><img src={fl.url} alt="" /></div> : <Icon name="file" />}<div className="grow"><b>{fl.name}</b><small className="muted">{(fl.size / 1024).toFixed(0)} KB, uploaded</small></div><button className="ib bad" onClick={() => setF((p) => ({ ...p, files: p.files.filter((q) => q.id !== fl.id) }))} aria-label={"Remove " + fl.name}><Icon name="x" /></button></div>)}</div>
-      {tx("urls", "Reference links (one per line)", { ml: true, full: true, ph: "https://..." })}</div>,
+      <Field label={lang === "id" ? "Unggah referensi umum" : "Upload general references"} className="full" hint={lang === "id" ? "Referensi karakter, pakaian, moodboard, dan warna. PNG, JPG, WebP, GIF, atau PDF · maksimal 10 MB per file · maksimal 10 file." : "Character, outfit, moodboard and color references. PNG, JPG, WebP, GIF or PDF · up to 10 MB each · maximum 10 files."}><input type="file" multiple accept="image/png,image/jpeg,image/webp,image/gif,application/pdf" onChange={(e) => pickFiles(e, "reference")} disabled={uploading} className="in commission-upload-input" /></Field>
+      {up && upKind === "reference" && <div className="note info full" role="status">{up}</div>}
+      {fileList("reference")}
+      {tx("urls", lang === "id" ? "Tautan referensi (satu per baris)" : "Reference links (one per line)", { ml: true, full: true, ph: "https://..." })}</div>,
     <div className="list" key="3">{x.addons.map((a) => { if (/additional character/i.test(a.name || "")) return <div key={a.id} className="rowi"><div className="grow"><b>{serviceItemText(s, "addons", a, "name", lang)}</b><small className="muted" style={{ display: "block" }}>Calculated automatically from the number of characters in the previous step.</small><small>+80% of base price for each additional character.</small></div><span className="tag">Automatic</span></div>; const q = f.addons[a.id] || 0, setQ = (v) => { setF((p) => ({ ...p, addons: { ...p.addons, [a.id]: Math.max(a.required ? 1 : 0, Math.min(a.select === "multiple" ? 20 : 1, v)) } })); }; return (
       <div key={a.id} className="rowi" style={{ flexWrap: "wrap" }}><div className="grow"><b>{serviceItemText(s, "addons", a, "name", lang)}{a.required ? " (required)" : ""}</b><small className="muted" style={{ display: "block" }}>{serviceItemText(s, "addons", a, "desc", lang)}</small><small>{a.type === "custom" ? "Custom quote" : a.type === "percent" ? "+" + a.price + "% of base" : "+" + idr(a.price)}</small>{err["a" + a.id] && <div className="err">{err["a" + a.id]}</div>}</div>
         {a.select === "multiple" ? <div className="btns"><button className="ib" onClick={() => setQ(q - 1)} aria-label="Less">-</button><b>{q}</b><button className="ib" onClick={() => setQ(q + 1)} aria-label="More">+</button></div> : <input type="checkbox" style={{ width: 22, height: 22 }} checked={q > 0} disabled={a.required} onChange={(e) => setQ(e.target.checked ? 1 : 0)} aria-label={a.name} />}</div>); })}{x.addons.length === 0 && <p className="muted">No add-ons for this service.</p>}</div>,
     <div key="4"><p className="muted" style={{ marginBottom: 12 }}>Tell me how the artwork will be used. Commercial use may cost extra, based on the artist's terms.</p><div className="list">{licList().map((l) => <label key={l.id} className="switch"><span><b>{licenseText(l, lang)}</b><small className="muted" style={{ display: "block" }}>{l.type === "custom" ? "Custom quote" : l.type === "percent" ? "+" + l.value + "%" : l.value ? "+" + idr(l.value) : "Included"}{l.terms ? " - " + i18nText(l, "terms", lang, l.terms) : ""}</small></span><input type="radio" name="lic" checked={f.license === l.id} onChange={() => set("license")(l.id)} /></label>)}</div></div>,
     <div className="form" key="5"><Field label="Preferred deadline" hint="A preferred deadline is not a guaranteed completion date. The final date is confirmed in your proposal."><input type="date" className="in" value={f.deadline} onChange={(e) => set("deadline")(e.target.value)} /></Field>{radios("rush", "Is this a rush order?", ["No", "Yes"])}{tx("platform", "Preferred communication platform", { ph: "Email, Discord, Instagram..." })}{tx("commNote", "Additional communication details", { ml: true, full: true })}</div>,
     <div className="form" key="6">{radios("display", "May I publicly display or share the commissioned artwork with credit? *", ["Yes, you may share it with credit.", "No, please keep my commission private.", "Discuss with me first."])}{tx("more", "Anything else you'd like me to know?", { ml: true, full: true })}</div>,
-    <div key="7"><div className="list">{[["Client", f.name + " (" + f.email + ")", 0], ["Service", s.title + (x.tiers.find((t) => t.id === f.tier) ? " - " + x.tiers.find((t) => t.id === f.tier).name : ""), 1], ["Character", (f.cname || "Not set") + ", " + f.chars + " character(s)", 1], ["References", f.files.length + " file(s)" + (f.urls.trim() ? " and links" : ""), 2], ["Add-ons", c.lines.slice(1).map((l) => l[0]).join(", ") || "None", 3], ["License", c.lic ? c.lic.label : "-", 4], ["Deadline", (f.deadline || "None") + ", rush: " + f.rush, 5], ["Public display", f.display || "-", 6]].map(([k, v, n]) => <div key={k} className="rowi"><div className="grow"><small className="muted">{k}</small><div style={{ overflowWrap: "anywhere" }}>{k === "Service" ? serviceText(s, "title", lang) + (x.tiers.find((t) => t.id === f.tier) ? " - " + serviceItemText(s, "tiers", x.tiers.find((t) => t.id === f.tier), "name", lang) : "") : k === "License" && c.lic ? licenseText(c.lic, lang) : k === "Add-ons" ? c.lines.slice(1).map((line) => { const addon = x.addons.find((item) => line[0] === item.name || line[0].startsWith(item.name)); return addon ? serviceItemText(s, "addons", addon, "name", lang) + line[0].slice(addon.name.length) : line[0]; }).join(", ") || "None" : v}</div></div><Btn kind="ghost" size="sm" onClick={() => setStep(n)}>Edit</Btn></div>)}</div>
+    <div key="7"><div className="list">{[["Client", f.name + " (" + f.email + ")", 0], ["Service", s.title + (x.tiers.find((t) => t.id === f.tier) ? " - " + x.tiers.find((t) => t.id === f.tier).name : ""), 1], ["Character", (f.cname || "Not set") + ", " + f.chars + " character(s)", 1], [lang === "id" ? "Referensi pose" : "Pose references", commissionFileCounts(f.files).pose + (lang === "id" ? " file" : " file(s)"), 1], [lang === "id" ? "Referensi" : "References", commissionFileCounts(f.files).reference + " file(s)" + (f.urls.trim() ? (lang === "id" ? " dan tautan" : " and links") : ""), 2], ["Add-ons", c.lines.slice(1).map((l) => l[0]).join(", ") || "None", 3], ["License", c.lic ? c.lic.label : "-", 4], ["Deadline", (f.deadline || "None") + ", rush: " + f.rush, 5], ["Public display", f.display || "-", 6]].map(([k, v, n]) => <div key={k} className="rowi"><div className="grow"><small className="muted">{k}</small><div style={{ overflowWrap: "anywhere" }}>{k === "Service" ? serviceText(s, "title", lang) + (x.tiers.find((t) => t.id === f.tier) ? " - " + serviceItemText(s, "tiers", x.tiers.find((t) => t.id === f.tier), "name", lang) : "") : k === "License" && c.lic ? licenseText(c.lic, lang) : k === "Add-ons" ? c.lines.slice(1).map((line) => { const addon = x.addons.find((item) => line[0] === item.name || line[0].startsWith(item.name)); return addon ? serviceItemText(s, "addons", addon, "name", lang) + line[0].slice(addon.name.length) : line[0]; }).join(", ") || "None" : v}</div></div><Btn kind="ghost" size="sm" onClick={() => setStep(n)}>Edit</Btn></div>)}</div>
       <label className="switch" style={{ marginTop: 14 }}><span>I have read and agree to the Terms of Service.</span><input type="checkbox" checked={f.tos} onChange={(e) => set("tos")(e.target.checked)} /></label>{err.tos && <div className="err">{err.tos}</div>}
       <StoreBanner />{fail && <div className="note bad" style={{ marginTop: 12 }} role="alert">{fail}</div>}</div>,
   ];
@@ -6086,7 +6161,7 @@ function LicensesEditor() {
     </section>
   );
 }
-function OrderDetail({ o, onBack, onSaved }) {
+function OrderDetail({ o, onBack, onSaved, lang = "en" }) {
   const [d, setD] = useState(o);
   const [t, setT] = useState(null);
   const [msg, setMsg] = useState("");
@@ -6233,7 +6308,7 @@ function OrderDetail({ o, onBack, onSaved }) {
       <section className="card"><div className="meta"><b>{d.id}</b><span className="tag">{d.serviceTitle}</span><span className="tag">{fmtDate(d.createdAt)}</span></div>
         <div className="kv" style={{ marginTop: 12 }}><div className="kv-row"><Icon name="user" /><div><span>Client</span>{f.name} ({f.username || "no username"})</div></div><div className="kv-row"><Icon name="mail" /><div><span>Email (private)</span>{f.email}</div></div><div className="kv-row"><Icon name="globe" /><div><span>Links</span>{[f.ig, f.x, f.tt, f.yt, f.other].filter(Boolean).join(", ") || "None"}</div></div></div></section>
       <section className="card"><h3 style={{ marginBottom: 8 }}>Request</h3><p><b>Type:</b> {d.tierName}, {f.chars} character(s), background: {f.bg || "-"}</p><p><b>Character:</b> {f.cname || "-"}</p><p style={{ whiteSpace: "pre-line" }}><b>Lore:</b> {f.lore || "-"}</p><p style={{ whiteSpace: "pre-line" }}><b>Personality:</b> {f.pers || "-"}</p><p><b>Pose / mood / style:</b> {f.pose || "-"} / {f.mood || "-"} / {f.style || "-"}</p><p style={{ whiteSpace: "pre-line" }}><b>Details:</b> {f.extra || "-"}</p><p><b>License:</b> {E.licenseLabel}</p><p><b>Deadline:</b> {f.deadline || "None"} (rush: {f.rush}). <b>Platform:</b> {f.platform || "-"} {f.commNote}</p><p><b>Public display:</b> {f.display}</p><p style={{ whiteSpace: "pre-line" }}><b>Notes from client:</b> {f.more || "-"}</p>
-        <h3 style={{ margin: "12px 0 6px" }}>References</h3>{f.urls && <p style={{ whiteSpace: "pre-line", overflowWrap: "anywhere" }}>{f.urls}</p>}<div className="strip">{f.files.map((fl) => <div key={fl.id}>{fl.type.startsWith("image/") ? <div className="art sq"><img src={fl.url} alt="" /></div> : null}<a href={fl.url} download={fl.name} style={{ overflowWrap: "anywhere" }}>Download {fl.name}</a></div>)}</div>
+        {(Array.isArray(f.files) ? f.files : []).some((fl) => commissionFileKind(fl) === "pose") && <><h3 style={{ margin: "12px 0 6px" }}>{lang === "id" ? "Referensi pose" : "Pose references"}</h3><div className="strip">{f.files.filter((fl) => commissionFileKind(fl) === "pose").map((fl) => <div key={fl.id}>{String(fl.type || "").startsWith("image/") ? <div className="art sq"><img src={fl.url} alt="" /></div> : null}<a href={fl.url} download={fl.name} style={{ overflowWrap: "anywhere" }}>Download {fl.name}</a></div>)}</div></>}<h3 style={{ margin: "12px 0 6px" }}>References</h3>{f.urls && <p style={{ whiteSpace: "pre-line", overflowWrap: "anywhere" }}>{f.urls}</p>}<div className="strip">{(Array.isArray(f.files) ? f.files : []).filter((fl) => commissionFileKind(fl) === "reference").map((fl) => <div key={fl.id}>{String(fl.type || "").startsWith("image/") ? <div className="art sq"><img src={fl.url} alt="" /></div> : null}<a href={fl.url} download={fl.name} style={{ overflowWrap: "anywhere" }}>Download {fl.name}</a></div>)}</div>
         <h3 style={{ margin: "12px 0 6px" }}>Client estimate: {idr(E.total)}{E.custom ? " + custom" : ""}</h3>{E.lines.map((l, i) => <div key={i} className="srow"><span>{l[0]}</span><b>{l[2] || idr(l[1])}</b></div>)}</section>
       <section className="card"><h3 style={{ marginBottom: 10 }}>Manage</h3><div className="form">
         <Field label="Order status"><select className="in" value={d.status} onChange={(e) => set("status")(e.target.value)}>{ORDER_STATUS.map((s) => <option key={s}>{s}</option>)}</select></Field>
@@ -6342,7 +6417,7 @@ function OrdersPanel({lang="id"}) {
     catch(e){setErr((lang==="id"?"Tidak dapat menghapus komisi ":"Could not delete commission ")+order.id+": "+(e.message||""));}
     finally{setDeleting("");}
   };
-  if(sel)return <OrderDetail o={sel} onBack={()=>{setSel(null);load();}} onSaved={()=>{}} />;
+  if(sel)return <OrderDetail o={sel} onBack={()=>{setSel(null);load();}} onSaved={()=>{}} lang={lang} />;
   const n=st=>(list||[]).filter(o=>st.includes(o.status)).length;
   const stats=[[lang==="id"?"Total":"Total",list?list.length:0],[lang==="id"?"Menunggu":"Pending",n(["Pending Review"])],[lang==="id"?"Diterima":"Accepted",n(["Paid","Awaiting Payment"])],[lang==="id"?"Dikerjakan":"In progress",n(["In Progress","Waiting for Feedback","Revision"])],[lang==="id"?"Selesai":"Completed",n(["Completed"])],[lang==="id"?"Ditolak":"Rejected",n(["Rejected","Cancelled"])]];
   return <div className="panel"><StoreBanner />{err&&<div className="note info" role="status" style={{marginBottom:12}}>{err}</div>}{scheduleError&&<div className="note bad" role="alert" style={{marginBottom:12}}>{scheduleError}</div>}
