@@ -48,13 +48,13 @@ test("multi-select reserves only valid slots and rejects unsupported MIME and ov
     file("large.png", "image/png", 10 * 1024 * 1024 + 1),
     file("good.pdf", "application/pdf")
   ], "pose");
-  assert.deepEqual(result.accepted.map((item) => item.name), ["good.png", "good.pdf"]);
-  assert.deepEqual(result.rejected.map((item) => item.reason), ["type", "size"]);
+  assert.deepEqual(Array.from(result.accepted, (item) => item.name), ["good.png", "good.pdf"]);
+  assert.deepEqual(Array.from(result.rejected, (item) => item.reason), ["type", "size"]);
 });
 
 test("file removal matches the unique id, not filename or array position", () => {
   const files = [file("same.png", "image/png", 10, { id: "a", kind: "pose" }), file("same.png", "image/png", 10, { id: "b" })];
-  assert.deepEqual(api.removeCommissionFileById(files, "a").map((item) => item.id), ["b"]);
+  assert.deepEqual(Array.from(api.removeCommissionFileById(files, "a"), (item) => item.id), ["b"]);
 });
 
 test("form upload is optional and the two upload areas assign their own kind", () => {
