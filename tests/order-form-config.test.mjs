@@ -54,10 +54,21 @@ test("core fields are restored and cannot be hidden or made optional", () => {
 
 test("labels and choices are bounded; bg retains at least two choices", () => {
   const long = "x".repeat(100);
-  const raw = { steps: [{ id: "details", fields: [{ key: "bg", label: { en: long, id: long }, options: [long, "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen"] }] }] };
+  const veryLong = "y".repeat(300);
+  const raw = { steps: [{ id: "details", fields: [
+    { key: "bg", label: { en: long, id: long }, options: [long, "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen"] },
+    { key: "want", label: { en: veryLong, id: veryLong } },
+    { custom: true, id: "bounded-label", type: "text", label: { en: long, id: long } }
+  ] }] };
   const normalized = normalizeOrderForm(raw);
   const bg = normalized.steps[1].fields.find((field) => field.key === "bg");
-  assert.equal(bg.label.en.length, 60);
+  const builtin = normalized.steps[1].fields.find((field) => field.key === "want");
+  const custom = normalized.steps[1].fields.find((field) => field.custom && field.id === "bounded-label");
+  assert.equal(bg.label.en.length, 100);
+  assert.equal(builtin.label.en.length, 200);
+  assert.equal(builtin.label.id.length, 200);
+  assert.equal(custom.label.en.length, 60);
+  assert.equal(custom.label.id.length, 60);
   assert.equal(bg.options.length, 12);
   assert.ok(bg.options.every((option) => option.length <= 60));
   const invalidBg = normalizeOrderForm({ steps: [{ id: "details", fields: [{ key: "bg", options: ["Only one"] }] }] });
