@@ -78,3 +78,15 @@ test("custom link validation only accepts HTTP and HTTPS URLs", () => {
   assert.equal(api.safeHttpUrl("mailto:test@example.com"), null);
   assert.equal(api.safeHttpUrl("not a url"), null);
 });
+
+test("form steps render as a vertical yellow accordion and custom fields have a delete control beside visibility and required", () => {
+  const start = html.indexOf("function OrderFormPanel()");
+  const end = html.indexOf("function ServicesPanel()", start);
+  const panel = html.slice(start, end);
+  assert.match(panel, /<details className="card order-form-step"/);
+  assert.match(panel, /<summary className="order-form-step__summary">/);
+  assert.match(panel, /className="order-form-field-controls"/);
+  assert.match(panel, /<ConfirmDelete label="Delete" onYes=\{\(\) => removeField\(step\.id, field\.id\)\}/);
+  assert.match(html, /\.order-form-step__summary\{[^}]*background:#FFE485/);
+  assert.match(html, /\.order-form-step\{display:block!important;width:100%/);
+});
