@@ -6,7 +6,7 @@ import vm from "node:vm";
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const match = html.match(/\/\* ORDER_FORM_CONFIG_START \*\/([\s\S]*?)\/\* ORDER_FORM_CONFIG_END \*\//);
 assert.ok(match, "order form config block markers must exist");
-const helpers = vm.runInNewContext("(function () {" + match[1] + "\nreturn { DEFAULT_ORDER_FORM, normalizeOrderForm, customFieldKey, safeHttpUrl }; })()");
+const helpers = vm.runInNewContext("(function () {" + match[1] + "\nreturn { DEFAULT_ORDER_FORM, normalizeOrderForm, customFieldKey, safeHttpUrl }; })()", { URL });
 const { DEFAULT_ORDER_FORM, normalizeOrderForm, customFieldKey, safeHttpUrl } = helpers;
 const plain = (value) => JSON.parse(JSON.stringify(value));
 const keys = (config) => config.steps.flatMap((step) => step.fields.map((field) => field.key));
