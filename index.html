@@ -1687,6 +1687,22 @@ html.is-android .home-dashboard > .home-intro-card::before {
 :root[data-theme="dark"] .adoptable-gallery-edit-item .ib{
   background:var(--card);color:var(--ink);border-color:var(--line);
 }
+
+/* Creator Dashboard Order Form: single-column yellow accordion steps. */
+.order-form-step{display:block!important;width:100%;padding:0!important;overflow:hidden}
+.order-form-step+.order-form-step{margin-top:14px}
+.order-form-step__summary{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:58px;padding:16px 20px;background:#FFE485;color:#344B55;font-family:var(--font-display);font-size:1.08rem;font-weight:700;cursor:pointer;list-style:none}
+.order-form-step__summary::-webkit-details-marker{display:none}
+.order-form-step__summary::after{content:"+";font-family:var(--font-body);font-size:1.35rem;font-weight:800;line-height:1}
+.order-form-step[open]>.order-form-step__summary::after{content:"−"}
+.order-form-step__summary:hover{background:#FFDF70}
+.order-form-step__summary:focus-visible{outline:3px solid var(--cyan);outline-offset:-3px}
+.order-form-step__body{padding:16px}
+.order-form-field{padding:14px!important;box-shadow:none!important;background:var(--bg)!important}
+.order-form-field-controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding-top:4px}
+.order-form-field-controls .switch{flex:1 1 190px;min-width:0}
+.order-form-field-controls .btn{flex:0 0 auto}
+@media(max-width:600px){.order-form-step__summary{min-height:54px;padding:14px 16px}.order-form-step__body{padding:12px}.order-form-field-controls{align-items:stretch;gap:8px}.order-form-field-controls .switch{flex-basis:100%}.order-form-field-controls .btn{align-self:flex-start}}
 </style>
 
 <div id="root"></div>
@@ -4316,27 +4332,32 @@ function OrderFormPanel() {
       {config.steps.map((step) => {
         const customCount = step.fields.filter((field) => field.custom === true).length;
         return (
-          <section className="card" key={step.id}>
-            <div className="card-head"><h3>{stepTitle(step)}</h3><Btn kind="cyan" size="sm" icon="plus" disabled={customCount >= 10} onClick={() => addField(step.id)}>Add custom field</Btn></div>
-            <div className="list">
-              {step.fields.map((field) => (
-                <div className="card" key={field.id || field.key} style={{ padding: 14, boxShadow: "none", background: "var(--bg)" }}>
-                  <div className="form">
-                    <div className="meta"><b>{field.custom ? "Custom field" : field.key}</b><span className="tag">{field.type}</span>{field.core && <span className="tag">Core field</span>}</div>
-                    <TextIn label="Label (English)" value={field.label.en} onChange={(value) => updateField(step.id, field.key, { label: { ...field.label, en: value.slice(0, 60) } })} maxLength={60} />
-                    <TextIn label="Label (Indonesian)" value={field.label.id} onChange={(value) => updateField(step.id, field.key, { label: { ...field.label, id: value.slice(0, 60) } })} maxLength={60} />
-                    {field.custom && <Field label="Field type"><select className="in" value={field.type} onChange={(event) => updateField(step.id, field.key, { type: event.target.value })}><option value="text">Short text</option><option value="textarea">Long text</option><option value="link">Link (URL)</option></select></Field>}
-                    {field.key === "bg" && <TextIn label="Options (one per line)" value={(field.options || []).join("\n")} onChange={(value) => updateField(step.id, field.key, { options: value.split("\n").map((item) => item.trim()).filter(Boolean).slice(0, 12) })} multiline hint="At least two non-empty options are required for the public choices." />}
+          <details className="card order-form-step" key={step.id} open={step.id === "client"}>
+            <summary className="order-form-step__summary">{stepTitle(step)}</summary>
+            <div className="order-form-step__body">
+              <div className="btns" style={{ justifyContent: "flex-end", marginBottom: 12 }}>
+                <Btn kind="cyan" size="sm" icon="plus" disabled={customCount >= 10} onClick={() => addField(step.id)}>Add custom field</Btn>
+              </div>
+              <div className="list">
+                {step.fields.map((field) => (
+                  <div className="card order-form-field" key={field.id || field.key}>
                     <div className="form">
-                      <label className="switch"><span>Visible in public form</span><input type="checkbox" checked={field.core ? true : field.visible !== false} disabled={field.core} onChange={(event) => updateField(step.id, field.key, { visible: event.target.checked })} /></label>
-                      <label className="switch"><span>Required</span><input type="checkbox" checked={field.core ? true : field.required === true} disabled={field.core} onChange={(event) => updateField(step.id, field.key, { required: event.target.checked })} /></label>
+                      <div className="meta"><b>{field.custom ? "Custom field" : field.key}</b><span className="tag">{field.type}</span>{field.core && <span className="tag">Core field</span>}</div>
+                      <TextIn label="Label (English)" value={field.label.en} onChange={(value) => updateField(step.id, field.key, { label: { ...field.label, en: value.slice(0, 60) } })} maxLength={60} />
+                      <TextIn label="Label (Indonesian)" value={field.label.id} onChange={(value) => updateField(step.id, field.key, { label: { ...field.label, id: value.slice(0, 60) } })} maxLength={60} />
+                      {field.custom && <Field label="Field type"><select className="in" value={field.type} onChange={(event) => updateField(step.id, field.key, { type: event.target.value })}><option value="text">Short text</option><option value="textarea">Long text</option><option value="link">Link (URL)</option></select></Field>}
+                      {field.key === "bg" && <TextIn label="Options (one per line)" value={(field.options || []).join("\n")} onChange={(value) => updateField(step.id, field.key, { options: value.split("\n").map((item) => item.trim()).filter(Boolean).slice(0, 12) })} multiline hint="At least two non-empty options are required for the public choices." />}
+                      <div className="order-form-field-controls">
+                        <label className="switch"><span>Visible in public form</span><input type="checkbox" checked={field.core ? true : field.visible !== false} disabled={field.core} onChange={(event) => updateField(step.id, field.key, { visible: event.target.checked })} /></label>
+                        <label className="switch"><span>Required</span><input type="checkbox" checked={field.core ? true : field.required === true} disabled={field.core} onChange={(event) => updateField(step.id, field.key, { required: event.target.checked })} /></label>
+                        {field.custom && <ConfirmDelete label="Delete" onYes={() => removeField(step.id, field.id)} />}
+                      </div>
                     </div>
                   </div>
-                  {field.custom && <div className="btns" style={{ justifyContent: "flex-end", marginTop: 10 }}><ConfirmDelete label="Remove custom field" onYes={() => removeField(step.id, field.id)} /></div>}
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
-          </section>
+          </details>
         );
       })}
     </div>
