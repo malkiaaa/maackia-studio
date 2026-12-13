@@ -58,17 +58,22 @@ test("labels and choices are bounded; bg retains at least two choices", () => {
   const raw = { steps: [{ id: "details", fields: [
     { key: "bg", label: { en: long, id: long }, options: [long, "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen"] },
     { key: "want", label: { en: veryLong, id: veryLong } },
-    { custom: true, id: "bounded-label", type: "text", label: { en: long, id: long } }
+    { custom: true, id: "boundedlbl", type: "text", label: { en: long, id: long } },
+    { custom: true, id: "longcustomidX", type: "text", label: { en: "Long ID", id: "ID panjang" } }
   ] }] };
   const normalized = normalizeOrderForm(raw);
   const bg = normalized.steps[1].fields.find((field) => field.key === "bg");
   const builtin = normalized.steps[1].fields.find((field) => field.key === "want");
-  const custom = normalized.steps[1].fields.find((field) => field.custom && field.id === "bounded-label");
+  const custom = normalized.steps[1].fields.find((field) => field.custom && field.id === "boundedlbl");
+  const truncatedId = normalized.steps[1].fields.find((field) => field.custom && field.id === "longcustomid");
   assert.equal(bg.label.en.length, 100);
   assert.equal(builtin.label.en.length, 200);
   assert.equal(builtin.label.id.length, 200);
   assert.equal(custom.label.en.length, 60);
   assert.equal(custom.label.id.length, 60);
+  assert.ok(truncatedId, "custom IDs longer than 12 characters are retained after truncation");
+  assert.equal(truncatedId.id.length, 12);
+  assert.equal(truncatedId.id, "longcustomid");
   assert.equal(bg.options.length, 12);
   assert.ok(bg.options.every((option) => option.length <= 60));
   const invalidBg = normalizeOrderForm({ steps: [{ id: "details", fields: [{ key: "bg", options: ["Only one"] }] }] });
