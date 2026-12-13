@@ -5712,6 +5712,136 @@ function ServiceDetail({ id, go, lang }) {
   );
 }
 
+/* ORDER_FORM_CONFIG_START */
+const DEFAULT_ORDER_FORM = {
+  version: 1,
+  steps: [
+    { id: "client", label: { en: "Client", id: "Klien" }, fields: [
+      { key: "name", type: "text", label: { en: "Your name *", id: "Nama kamu *" }, required: true, core: true, visible: true },
+      { key: "email", type: "text", label: { en: "Email address *", id: "Alamat email *" }, required: true, core: true, visible: true },
+      { key: "username", type: "text", label: { en: "Preferred username", id: "Username pilihan" }, required: false, core: false, visible: true },
+      { key: "ig", type: "text", label: { en: "Instagram", id: "Instagram" }, required: false, core: false, visible: true },
+      { key: "x", type: "text", label: { en: "X / Twitter", id: "X / Twitter" }, required: false, core: false, visible: true },
+      { key: "tt", type: "text", label: { en: "TikTok", id: "TikTok" }, required: false, core: false, visible: true },
+      { key: "yt", type: "text", label: { en: "YouTube", id: "YouTube" }, required: false, core: false, visible: true },
+      { key: "other", type: "text", label: { en: "Other link", id: "Tautan lain" }, required: false, core: false, visible: true }
+    ] },
+    { id: "details", label: { en: "Details", id: "Detail" }, fields: [
+      { key: "want", type: "text", label: { en: "What would you like me to create? *", id: "Apa yang ingin kamu minta untuk dibuat? *" }, required: true, core: true, visible: true },
+      { key: "type", type: "text", label: { en: "Commission type", id: "Jenis commission" }, required: false, core: false, visible: true },
+      { key: "tier", type: "text", label: { en: "Commission type *", id: "Jenis commission *" }, required: true, core: true, visible: true },
+      { key: "chars", type: "number", label: { en: "Number of characters", id: "Jumlah karakter" }, required: true, core: true, visible: true },
+      { key: "cname", type: "text", label: { en: "Character name", id: "Nama karakter" }, required: false, core: false, visible: true },
+      { key: "lore", type: "textarea", label: { en: "Character lore / background", id: "Lore / latar belakang karakter" }, required: false, core: false, visible: true },
+      { key: "pers", type: "textarea", label: { en: "Character personality", id: "Kepribadian karakter" }, required: false, core: false, visible: true },
+      { key: "pose", type: "text", label: { en: "Pose preference", id: "Preferensi pose" }, required: false, core: false, visible: true },
+      { key: "mood", type: "text", label: { en: "Expression / mood", id: "Ekspresi / suasana" }, required: false, core: false, visible: true },
+      { key: "style", type: "textarea", label: { en: "Art style preference", id: "Preferensi gaya gambar" }, required: false, core: false, visible: true },
+      { key: "bg", type: "radio", label: { en: "Background preference", id: "Preferensi latar belakang" }, required: false, core: false, visible: true, options: ["Transparent", "Simple Background", "Detailed Background", "Custom"] },
+      { key: "extra", type: "textarea", label: { en: "Additional details", id: "Detail tambahan" }, required: false, core: false, visible: true }
+    ] },
+    { id: "references", label: { en: "References", id: "Referensi" }, fields: [
+      { key: "files", type: "upload", label: { en: "Upload references", id: "Unggah referensi" }, required: false, core: false, visible: true },
+      { key: "urls", type: "textarea", label: { en: "Reference links (one per line)", id: "Tautan referensi (satu tautan per baris)" }, required: false, core: false, visible: true }
+    ] },
+    { id: "addons", label: { en: "Add-ons", id: "Add-on" }, fields: [
+      { key: "addons", type: "addons", label: { en: "Add-ons", id: "Add-on" }, required: true, core: true, visible: true }
+    ] },
+    { id: "license", label: { en: "License", id: "Lisensi" }, fields: [
+      { key: "license", type: "radio", label: { en: "License", id: "Lisensi" }, required: true, core: true, visible: true }
+    ] },
+    { id: "deadline", label: { en: "Deadline", id: "Tenggat waktu" }, fields: [
+      { key: "deadline", type: "date", label: { en: "Preferred deadline", id: "Tenggat waktu pilihan" }, required: false, core: false, visible: true },
+      { key: "rush", type: "radio", label: { en: "Is this a rush order?", id: "Apakah kamu membutuhkan pengerjaan cepat?" }, required: false, core: false, visible: true, options: ["No", "Yes"] },
+      { key: "platform", type: "text", label: { en: "Preferred communication platform", id: "Platform komunikasi pilihan" }, required: false, core: false, visible: true },
+      { key: "commNote", type: "textarea", label: { en: "Additional communication details", id: "Detail komunikasi tambahan" }, required: false, core: false, visible: true }
+    ] },
+    { id: "display", label: { en: "Display", id: "Publikasi" }, fields: [
+      { key: "display", type: "radio", label: { en: "May I publicly display or share the commissioned artwork with credit? *", id: "Apakah aku boleh menampilkan atau membagikan artwork commission kamu secara publik dengan mencantumkan kredit? *" }, required: true, core: true, visible: true, options: ["Yes, you may share it with credit.", "No, please keep my commission private.", "Discuss with me first."] },
+      { key: "more", type: "textarea", label: { en: "Anything else you'd like me to know?", id: "Ada hal lain yang perlu kamu sampaikan?" }, required: false, core: false, visible: true }
+    ] },
+    { id: "review", label: { en: "Review", id: "Tinjau" }, fields: [
+      { key: "tos", type: "checkbox", label: { en: "I have read and agree to the Terms of Service.", id: "Saya telah membaca dan menyetujui Terms of Service." }, required: true, core: true, visible: true }
+    ] }
+  ]
+};
+
+const ORDER_FORM_CORE_KEYS = ["name", "email", "want", "tier", "chars", "addons", "license", "display", "tos"];
+const ORDER_FORM_STEP_IDS = ["client", "details", "references", "addons", "license", "deadline", "display", "review"];
+const ORDER_FORM_FIXED_OPTIONS = {
+  rush: ["No", "Yes"],
+  display: ["Yes, you may share it with credit.", "No, please keep my commission private.", "Discuss with me first."]
+};
+
+function customFieldKey(field) {
+  const source = field && typeof field === "object" ? field : {};
+  const clean = (value) => String(value == null ? "" : value).replace(/[\u0000-\u001f\u007f-\u009f]/g, "").trim();
+  const id = clean(source.id || "custom").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 12) || "custom";
+  const label = clean(source.label && (source.label.en || source.label) || "Field").replace(/[^\p{L}\p{N} _-]/gu, "").trim().slice(0, 60) || "Field";
+  const prefix = "cf_" + id + "__";
+  return prefix + label.slice(0, Math.max(1, 80 - prefix.length));
+}
+
+function safeHttpUrl(value) {
+  if (typeof value !== "string" || value.length === 0 || value.length > 500 || value.trim() !== value) return null;
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === "http:" || parsed.protocol === "https:" ? value : null;
+  } catch (error) {
+    return null;
+  }
+}
+
+function normalizeOrderForm(raw) {
+  const clone = (value) => JSON.parse(JSON.stringify(value));
+  const source = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  const rawSteps = Array.isArray(source.steps) ? source.steps : [];
+  const steps = DEFAULT_ORDER_FORM.steps.map((baseStep) => {
+    const incomingStep = rawSteps.find((item) => item && item.id === baseStep.id);
+    const rawFields = incomingStep && Array.isArray(incomingStep.fields) ? incomingStep.fields : [];
+    const fields = baseStep.fields.map((baseField) => {
+      const incoming = rawFields.find((item) => item && item.key === baseField.key && !item.custom);
+      const field = clone(baseField);
+      if (incoming && typeof incoming === "object") {
+        if (incoming.label && typeof incoming.label === "object") {
+          ["en", "id"].forEach((language) => {
+            if (typeof incoming.label[language] === "string") field.label[language] = incoming.label[language].slice(0, 60);
+          });
+        }
+        if (!field.core) field.visible = typeof incoming.visible === "boolean" ? incoming.visible : field.visible;
+        if (!field.core) field.required = typeof incoming.required === "boolean" ? incoming.required : field.required;
+        if (field.key === "bg" && Array.isArray(incoming.options)) {
+          const options = incoming.options.filter((option) => typeof option === "string" && option.trim()).map((option) => option.slice(0, 60)).slice(0, 12);
+          if (options.length >= 2) field.options = options;
+        }
+      }
+      if (field.core) { field.visible = true; field.required = true; }
+      return field;
+    });
+    const custom = [];
+    rawFields.forEach((incoming) => {
+      if (!incoming || typeof incoming !== "object" || incoming.custom !== true) return;
+      if (!["text", "textarea", "link"].includes(incoming.type) || custom.length >= 10) return;
+      const id = String(incoming.id || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 12);
+      const labelInput = incoming.label && typeof incoming.label === "object" ? incoming.label : {};
+      const en = typeof labelInput.en === "string" ? labelInput.en.replace(/[\u0000-\u001f\u007f-\u009f]/g, "").trim().slice(0, 60) : "";
+      const idLabel = typeof labelInput.id === "string" ? labelInput.id.replace(/[\u0000-\u001f\u007f-\u009f]/g, "").trim().slice(0, 60) : "";
+      if (!id || !en || !idLabel) return;
+      const field = {
+        id, key: customFieldKey({ id, label: { en } }), type: incoming.type,
+        label: { en, id: idLabel }, required: incoming.required === true,
+        core: false, custom: true, visible: incoming.visible !== false
+      };
+      if (field.type === "link") field.maxLength = 500;
+      else field.maxLength = field.type === "text" ? 200 : 800;
+      custom.push(field);
+    });
+    return { id: baseStep.id, label: clone(baseStep.label), fields: fields.concat(custom) };
+  });
+  return { version: 1, steps };
+}
+/* ORDER_FORM_CONFIG_END */
+
 /* ---- visitor: request form */
 const STEPS = ["Client", "Details", "References", "Add-ons", "License", "Deadline", "Display", "Review"];
 const F0 = { name: "", email: "", username: "", ig: "", x: "", tt: "", yt: "", other: "", want: "", type: "", chars: 1, cname: "", lore: "", pers: "", pose: "", mood: "", style: "", bg: "", extra: "", files: [], urls: "", tier: "", addons: {}, license: "personal", deadline: "", rush: "No", platform: "", commNote: "", display: "", more: "", tos: false };
