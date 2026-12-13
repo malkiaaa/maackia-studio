@@ -5873,6 +5873,26 @@ function orderFieldError(value, lang) {
   if (!empty) return "";
   return lang === "id" ? "Field ini wajib diisi." : "This field is required.";
 }
+function orderFormFirstErrorStep(errors, config) {
+  const keys = Object.keys(errors || {});
+  if (!keys.length) return 0;
+  const indexes = [];
+  keys.forEach((key) => {
+    if (key === "name" || key === "email") { indexes.push(0); return; }
+    if (key === "want" || key === "tier") { indexes.push(1); return; }
+    if (key.startsWith("a")) { indexes.push(3); return; }
+    if (key === "display") { indexes.push(6); return; }
+    if (key === "tos") { indexes.push(7); return; }
+    const step = (config && Array.isArray(config.steps) ? config.steps : []).find((item) =>
+      (item.fields || []).some((field) => field && field.key === key)
+    );
+    if (step) {
+      const index = ORDER_FORM_STEP_IDS.indexOf(step.id);
+      if (index >= 0) indexes.push(index);
+    }
+  });
+  return indexes.length ? Math.min(...indexes) : 0;
+}
 /* ORDER_FORM_RUNTIME_END */
 
 
@@ -5932,7 +5952,7 @@ function Sum({ s, sel, lang }) {
 }
 function OrderFlow({ id, go, lang }) {
   const s = CONFIG.services.find((a) => a.id === id);
-  const orderForm = useMemo(() => normalizeOrderForm(CONFIG.orderForm), []);
+  const orderForm = useMemo(() => normalizeOrderForm(CONFIG.orderForm), [CONFIG.orderForm]);
   const [f, setF] = useState(() => { const x = s ? X(s) : SVC_DEF, a = {}; x.addons.forEach((d) => { if (d.required) a[d.id] = 1; }); return { ...F0, addons: a, want: s ? s.title : "" }; });
   const [step, setStep] = useState(0); const [err, setErr] = useState({}); const [busy, setBusy] = useState(false); const [fail, setFail] = useState(""); const [done, setDone] = useState(null); const [up, setUp] = useState(""); const [upKind, setUpKind] = useState("reference"); const [uploading, setUploading] = useState(false);
   if (!s) return <div className="page"><PageHead crumb="ORDER" title="Service not found" /><Btn onClick={() => go("services")}>Back to services</Btn></div>;
@@ -5950,7 +5970,7 @@ function OrderFlow({ id, go, lang }) {
   };
   const check = (n) => {
     const e = {};
-    if (n === 0) { if (!f.name.trim()) e.name = "Please enter your name."; if (!/^\\S+@\\S+\\.\\S+$/.test(f.email.trim())) e.email = "Please enter a valid email address."; }
+    if (n === 0) { if (!f.name.trim()) e.name = "Please enter your name."; if (!/^\S+@\S+\.\S+$/.test(f.email.trim())) e.email = "Please enter a valid email address."; }
     if (n === 1) { if (typeof form.want !== "string" || form.want !== s.title) e.want = "Service selection is invalid. Please return to services and choose it again."; if (!f.tier) e.tier = "Choose a commission type."; }
     if (n === 3) x.addons.forEach((a) => { if (a.required && !(f.addons[a.id] > 0)) e["a" + a.id] = a.name + " is required."; });
     if (n === 6 && !f.display) e.display = "Please choose one option.";
@@ -6012,9 +6032,7 @@ function OrderFlow({ id, go, lang }) {
     validateConfiguredFields(e);
     setErr(e);
     if (Object.keys(e).length) {
-      const configuredErrorStep = orderForm.steps.find((configuredStep) => configuredStep.fields.some((field) => Boolean(e[field.key])));
-      const firstStep = e.name || e.email ? 0 : e.want || e.tier ? 1 : Object.keys(e).some((k) => k.startsWith("a")) ? 3 : e.display ? 6 : e.tos ? 7 : configuredErrorStep ? ORDER_FORM_STEP_IDS.indexOf(configuredErrorStep.id) : 0;
-      setStep(firstStep);
+      setStep(orderFormFirstErrorStep(e, orderForm));
       window.scrollTo({ top: 0, behavior: "smooth" });
       return false;
     }
