@@ -3948,6 +3948,7 @@ const TABS = [
   { id: "gallery", label: "Gallery", icon: "image" },
   { id: "adoptables", label: "Adoptables", icon: "shapes" },
   { id: "commission", label: "Commission", icon: "pen" },
+  { id: "order-form", label: "Order Form", icon: "list" },
   { id: "services", label: "Services", icon: "sparkles" },
   { id: "terms", label: "Terms", icon: "file" },
   { id: "workflow", label: "Workflow", icon: "flow" },
@@ -4281,6 +4282,63 @@ function CommissionPanel() {
         </section>
       ))}
       <Btn kind="peach" icon="plus" onClick={() => upd((n) => { n.pricing.push({ id: uid("g"), title: "New group", note: "", items: [] }); })}>Add commission group</Btn>
+    </div>
+  );
+}
+
+
+function OrderFormPanel() {
+  const { site, upd, lang } = useCreator();
+  const config = normalizeOrderForm(site.orderForm);
+  const updateConfig = (mutate) => upd((next) => { const current = normalizeOrderForm(next.orderForm); mutate(current); next.orderForm = current; });
+  const updateField = (stepId, key, patch) => updateConfig((current) => {
+    const step = current.steps.find((item) => item.id === stepId);
+    const field = step && step.fields.find((item) => item.key === key);
+    if (field) Object.assign(field, patch);
+  });
+  const addField = (stepId) => updateConfig((current) => {
+    const step = current.steps.find((item) => item.id === stepId);
+    if (!step || step.fields.filter((field) => field.custom === true).length >= 10) return;
+    step.fields.push({ id: uid("cf"), key: "", type: "text", label: { en: "New question", id: "Pertanyaan baru" }, required: false, core: false, custom: true, visible: true });
+  });
+  const removeField = (stepId, fieldId) => updateConfig((current) => {
+    const step = current.steps.find((item) => item.id === stepId);
+    if (step) step.fields = step.fields.filter((field) => !(field.custom === true && field.id === fieldId));
+  });
+  const stepTitle = (step) => step.label[lang === "id" ? "id" : "en"] || step.label.en;
+  return (
+    <div className="panel">
+      <section className="card">
+        <h2>Order Form Editor</h2>
+        <p className="muted">Configure the fields shown in each commission request step. Changes are saved as part of site content and are used by the public Request Commission form. Existing commission requests are not changed.</p>
+        <div className="note info">Core fields such as client name, email, service, commission type, license, and consent remain protected. Up to 10 custom fields can be added to each step.</div>
+      </section>
+      {config.steps.map((step) => {
+        const customCount = step.fields.filter((field) => field.custom === true).length;
+        return (
+          <section className="card" key={step.id}>
+            <div className="card-head"><h3>{stepTitle(step)}</h3><Btn kind="cyan" size="sm" icon="plus" disabled={customCount >= 10} onClick={() => addField(step.id)}>Add custom field</Btn></div>
+            <div className="list">
+              {step.fields.map((field) => (
+                <div className="card" key={field.id || field.key} style={{ padding: 14, boxShadow: "none", background: "var(--bg)" }}>
+                  <div className="form">
+                    <div className="meta"><b>{field.custom ? "Custom field" : field.key}</b><span className="tag">{field.type}</span>{field.core && <span className="tag">Core field</span>}</div>
+                    <TextIn label="Label (English)" value={field.label.en} onChange={(value) => updateField(step.id, field.key, { label: { ...field.label, en: value.slice(0, 60) } })} maxLength={60} />
+                    <TextIn label="Label (Indonesian)" value={field.label.id} onChange={(value) => updateField(step.id, field.key, { label: { ...field.label, id: value.slice(0, 60) } })} maxLength={60} />
+                    {field.custom && <Field label="Field type"><select className="in" value={field.type} onChange={(event) => updateField(step.id, field.key, { type: event.target.value })}><option value="text">Short text</option><option value="textarea">Long text</option><option value="link">Link (URL)</option></select></Field>}
+                    {field.key === "bg" && <TextIn label="Options (one per line)" value={(field.options || []).join("\n")} onChange={(value) => updateField(step.id, field.key, { options: value.split("\n").map((item) => item.trim()).filter(Boolean).slice(0, 12) })} multiline hint="At least two non-empty options are required for the public choices." />}
+                    <div className="form">
+                      <label className="switch"><span>Visible in public form</span><input type="checkbox" checked={field.core ? true : field.visible !== false} disabled={field.core} onChange={(event) => updateField(step.id, field.key, { visible: event.target.checked })} /></label>
+                      <label className="switch"><span>Required</span><input type="checkbox" checked={field.core ? true : field.required === true} disabled={field.core} onChange={(event) => updateField(step.id, field.key, { required: event.target.checked })} /></label>
+                    </div>
+                  </div>
+                  {field.custom && <div className="btns" style={{ justifyContent: "flex-end", marginTop: 10 }}><ConfirmDelete label="Remove custom field" onYes={() => removeField(step.id, field.id)} /></div>}
+                </div>
+              ))}
+            </div>
+          </section>
+        );
+      })}
     </div>
   );
 }
@@ -5091,6 +5149,7 @@ function CreatorPage() {
       {tab === "gallery" && <GalleryPanel />}
       {tab === "adoptables" && <AdoptablesPanel />}
       {tab === "commission" && <CommissionPanel />}
+      {tab === "order-form" && <OrderFormPanel />}
       {tab === "services" && <ServicesPanel />}
       {tab === "terms" && <TermsPanel />}
       {tab === "workflow" && <WorkflowPanel />}
@@ -5956,12 +6015,17 @@ function OrderFlow({ id, go, lang }) {
   const [f, setF] = useState(() => { const x = s ? X(s) : SVC_DEF, a = {}; x.addons.forEach((d) => { if (d.required) a[d.id] = 1; }); return { ...F0, addons: a, want: s ? s.title : "" }; });
   const [step, setStep] = useState(0); const [err, setErr] = useState({}); const [busy, setBusy] = useState(false); const [fail, setFail] = useState(""); const [done, setDone] = useState(null); const [up, setUp] = useState(""); const [upKind, setUpKind] = useState("reference"); const [uploading, setUploading] = useState(false);
   if (!s) return <div className="page"><PageHead crumb="ORDER" title="Service not found" /><Btn onClick={() => go("services")}>Back to services</Btn></div>;
-  const x = X(s), form = { ...f, want: s.title }, c = calc(s, f), set = (k) => (v) => { setF((p) => ({ ...p, [k]: v })); setErr((e) => ({ ...e, [k]: "" })); };
+  const x = X(s), form = { ...f, want: s.title, _customFields: orderForm.steps.flatMap((configuredStep) => configuredStep.fields.filter((field) => field.custom === true).map((field) => ({ id: field.id, key: field.key, type: field.type, label: { ...field.label } }))) }, c = calc(s, f), set = (k) => (v) => { setF((p) => ({ ...p, [k]: v })); setErr((e) => ({ ...e, [k]: "" })); };
   const orderField = (key) => orderForm.steps.flatMap((configuredStep) => configuredStep.fields).find((field) => field.key === key);
   const validateConfiguredFields = (errors, stepId) => {
     orderForm.steps.filter((configuredStep) => !stepId || configuredStep.id === stepId).forEach((configuredStep) => {
       configuredStep.fields.forEach((field) => {
-        if (orderFieldRequired(orderForm, field.key) && isOrderFieldVisible(orderForm, field.key)) {
+        if (!isOrderFieldVisible(orderForm, field.key)) return;
+        if (field.type === "link" && f[field.key] && !safeHttpUrl(String(f[field.key]).trim())) {
+          errors[field.key] = lang === "id" ? "Masukkan tautan HTTP atau HTTPS yang valid." : "Enter a valid HTTP or HTTPS link.";
+          return;
+        }
+        if (orderFieldRequired(orderForm, field.key)) {
           const message = orderFieldError(f[field.key], lang);
           if (message) errors[field.key] = message;
         }
@@ -6054,6 +6118,17 @@ function OrderFlow({ id, go, lang }) {
   };
   const tx = (k, l, o = {}) => <TextIn label={l} value={f[k]} onChange={set(k)} className={o.full ? "full" : ""} multiline={o.ml} placeholder={o.ph} hint={err[k] || o.hint} />;
   const radios = (k, l, opts) => <Field label={l} className="full"><div className="chips">{opts.map((o) => <label key={o} className="chip" aria-pressed={f[k] === o} style={{ cursor: "pointer" }}><input type="radio" name={k} checked={f[k] === o} onChange={() => set(k)(o)} style={{ marginRight: 6 }} />{o}</label>)}</div>{err[k] && <div className="err">{err[k]}</div>}</Field>;
+  const customFieldsFor = (stepId) => {
+    const step = orderForm.steps.find((item) => item.id === stepId);
+    return step ? step.fields.filter((field) => field.custom === true && isOrderFieldVisible(orderForm, field.key)).map((field) => (
+      <Field key={field.id} label={resolveOrderFieldLabel(orderForm, field.key, lang)} className="full" hint={err[field.key] || (field.type === "link" ? "https://..." : "")}>
+        {field.type === "textarea"
+          ? <textarea className="in" maxLength={800} value={f[field.key] || ""} onChange={(event) => set(field.key)(event.target.value)} />
+          : <input className="in" type={field.type === "link" ? "url" : "text"} maxLength={field.type === "link" ? 500 : 200} placeholder={field.type === "link" ? "https://..." : ""} value={f[field.key] || ""} onChange={(event) => set(field.key)(event.target.value)} />}
+        {err[field.key] && <small className="err" role="alert">{err[field.key]}</small>}
+      </Field>
+    )) : null;
+  };
   const fileList = (kind) => {
     const files = (Array.isArray(f.files) ? f.files : []).filter((file) => commissionFileKind(file) === kind);
     if (!files.length) return <p className="muted full">{kind === "pose" ? (lang === "id" ? "Belum ada referensi pose yang diunggah." : "No pose references uploaded yet.") : (lang === "id" ? "Belum ada referensi yang diunggah." : "No references uploaded yet.")}</p>;
@@ -6073,7 +6148,7 @@ function OrderFlow({ id, go, lang }) {
     </div></div>
   );
   const body = [
-    <div className="form" key="0">{tx("name", "Your name *")}<div className="note info full">Public name notice: The name you enter here will appear on the public Commission Board alongside your commission number, service, and status. Please enter a name you are comfortable displaying publicly. Your email and private order details will not be shown. This is separate from your artwork-sharing preference.</div>{tx("email", "Email address *", { hint: err.email || "Only used for communication and order updates. It is never shown publicly." })}{isOrderFieldVisible(orderForm, "username") && tx("username", resolveOrderFieldLabel(orderForm, "username", lang))}{isOrderFieldVisible(orderForm, "ig") && tx("ig", resolveOrderFieldLabel(orderForm, "ig", lang))}{isOrderFieldVisible(orderForm, "x") && tx("x", resolveOrderFieldLabel(orderForm, "x", lang))}{isOrderFieldVisible(orderForm, "tt") && tx("tt", resolveOrderFieldLabel(orderForm, "tt", lang))}{isOrderFieldVisible(orderForm, "yt") && tx("yt", resolveOrderFieldLabel(orderForm, "yt", lang))}{isOrderFieldVisible(orderForm, "other") && tx("other", resolveOrderFieldLabel(orderForm, "other", lang))}</div>,
+    <div className="form" key="0">{tx("name", "Your name *")}<div className="note info full">Public name notice: The name you enter here will appear on the public Commission Board alongside your commission number, service, and status. Please enter a name you are comfortable displaying publicly. Your email and private order details will not be shown. This is separate from your artwork-sharing preference.</div>{tx("email", "Email address *", { hint: err.email || "Only used for communication and order updates. It is never shown publicly." })}{isOrderFieldVisible(orderForm, "username") && tx("username", resolveOrderFieldLabel(orderForm, "username", lang))}{isOrderFieldVisible(orderForm, "ig") && tx("ig", resolveOrderFieldLabel(orderForm, "ig", lang))}{isOrderFieldVisible(orderForm, "x") && tx("x", resolveOrderFieldLabel(orderForm, "x", lang))}{isOrderFieldVisible(orderForm, "tt") && tx("tt", resolveOrderFieldLabel(orderForm, "tt", lang))}{isOrderFieldVisible(orderForm, "yt") && tx("yt", resolveOrderFieldLabel(orderForm, "yt", lang))}{isOrderFieldVisible(orderForm, "other") && tx("other", resolveOrderFieldLabel(orderForm, "other", lang))}{customFieldsFor("client")}</div>,
     <div className="form" key="1">
       <Field label="What would you like me to create? *" className="full"><input className="in" type="text" value={serviceText(s, "title", lang)} readOnly aria-readonly="true" />{err.want && <div className="err">{err.want}</div>}</Field>
       <Field label="Commission type *" className="full"><div className="list">{x.tiers.map((t) => <label key={t.id} className="switch"><span><b>{serviceItemText(s, "tiers", t, "name", lang)}</b> <small className="muted">{t.price > 0 ? idr(t.price) : "Custom quote"}</small></span><input type="radio" name="tier" checked={f.tier === t.id} onChange={() => set("tier")(t.id)} /></label>)}</div>{err.tier && <div className="err">{err.tier}</div>}</Field>
@@ -6089,19 +6164,21 @@ function OrderFlow({ id, go, lang }) {
       {up && upKind === "pose" && <div className="note info full" role="status">{up}</div>}
       {fileList("pose")}</>}
       {isOrderFieldVisible(orderForm, "mood") && tx("mood", resolveOrderFieldLabel(orderForm, "mood", lang))}{isOrderFieldVisible(orderForm, "style") && tx("style", resolveOrderFieldLabel(orderForm, "style", lang), { full: true })}
-      {isOrderFieldVisible(orderForm, "bg") && radios("bg", resolveOrderFieldLabel(orderForm, "bg", lang), orderField("bg")?.options || DEFAULT_ORDER_FORM.steps[1].fields.find((field) => field.key === "bg").options)}{isOrderFieldVisible(orderForm, "extra") && tx("extra", resolveOrderFieldLabel(orderForm, "extra", lang), { ml: true, full: true })}</div>,
+      {isOrderFieldVisible(orderForm, "bg") && radios("bg", resolveOrderFieldLabel(orderForm, "bg", lang), orderField("bg")?.options || DEFAULT_ORDER_FORM.steps[1].fields.find((field) => field.key === "bg").options)}{isOrderFieldVisible(orderForm, "extra") && tx("extra", resolveOrderFieldLabel(orderForm, "extra", lang), { ml: true, full: true })}{customFieldsFor("details")}</div>,
     <div className="form" key="2">
       {isOrderFieldVisible(orderForm, "files") && <><Field label={lang === "id" ? "Unggah referensi umum" : "Upload general references"} className="full" hint={lang === "id" ? "Referensi karakter, pakaian, moodboard, dan warna. PNG, JPG, WebP, GIF, atau PDF · maksimal 10 MB per file · maksimal 10 file." : "Character, outfit, moodboard and color references. PNG, JPG, WebP, GIF or PDF · up to 10 MB each · maximum 10 files."}><input type="file" multiple accept="image/png,image/jpeg,image/webp,image/gif,application/pdf" onChange={(e) => pickFiles(e, "reference")} disabled={uploading} className="in commission-upload-input" /></Field>
       {up && upKind === "reference" && <div className="note info full" role="status">{up}</div>}
       {fileList("reference")}</>}
-      {isOrderFieldVisible(orderForm, "urls") && tx("urls", resolveOrderFieldLabel(orderForm, "urls", lang), { ml: true, full: true, ph: "https://..." })}</div>,
+      {isOrderFieldVisible(orderForm, "urls") && tx("urls", resolveOrderFieldLabel(orderForm, "urls", lang), { ml: true, full: true, ph: "https://..." })}{customFieldsFor("references")}</div>,
     <div className="list" key="3">{x.addons.map((a) => { if (/additional character/i.test(a.name || "")) return <div key={a.id} className="rowi"><div className="grow"><b>{serviceItemText(s, "addons", a, "name", lang)}</b><small className="muted" style={{ display: "block" }}>Calculated automatically from the number of characters in the previous step.</small><small>+80% of base price for each additional character.</small></div><span className="tag">Automatic</span></div>; const q = f.addons[a.id] || 0, setQ = (v) => { setF((p) => ({ ...p, addons: { ...p.addons, [a.id]: Math.max(a.required ? 1 : 0, Math.min(a.select === "multiple" ? 20 : 1, v)) } })); }; return (
       <div key={a.id} className="rowi" style={{ flexWrap: "wrap" }}><div className="grow"><b>{serviceItemText(s, "addons", a, "name", lang)}{a.required ? " (required)" : ""}</b><small className="muted" style={{ display: "block" }}>{serviceItemText(s, "addons", a, "desc", lang)}</small><small>{a.type === "custom" ? "Custom quote" : a.type === "percent" ? "+" + a.price + "% of base" : "+" + idr(a.price)}</small>{err["a" + a.id] && <div className="err">{err["a" + a.id]}</div>}</div>
-        {a.select === "multiple" ? <div className="btns"><button className="ib" onClick={() => setQ(q - 1)} aria-label="Less">-</button><b>{q}</b><button className="ib" onClick={() => setQ(q + 1)} aria-label="More">+</button></div> : <input type="checkbox" style={{ width: 22, height: 22 }} checked={q > 0} disabled={a.required} onChange={(e) => setQ(e.target.checked ? 1 : 0)} aria-label={a.name} />}</div>); })}{x.addons.length === 0 && <p className="muted">No add-ons for this service.</p>}</div>,
-    <div key="4"><p className="muted" style={{ marginBottom: 12 }}>Tell me how the artwork will be used. Commercial use may cost extra, based on the artist's terms.</p><div className="list">{licList().map((l) => <label key={l.id} className="switch"><span><b>{licenseText(l, lang)}</b><small className="muted" style={{ display: "block" }}>{l.type === "custom" ? "Custom quote" : l.type === "percent" ? "+" + l.value + "%" : l.value ? "+" + idr(l.value) : "Included"}{l.terms ? " - " + i18nText(l, "terms", lang, l.terms) : ""}</small></span><input type="radio" name="lic" checked={f.license === l.id} onChange={() => set("license")(l.id)} /></label>)}</div></div>,
-    <div className="form" key="5">{isOrderFieldVisible(orderForm, "deadline") && <Field label={resolveOrderFieldLabel(orderForm, "deadline", lang)} hint="A preferred deadline is not a guaranteed completion date. The final date is confirmed in your proposal."><input type="date" className="in" value={f.deadline} onChange={(e) => set("deadline")(e.target.value)} /></Field>}{isOrderFieldVisible(orderForm, "rush") && radios("rush", resolveOrderFieldLabel(orderForm, "rush", lang), ORDER_FORM_FIXED_OPTIONS.rush)}{isOrderFieldVisible(orderForm, "platform") && tx("platform", resolveOrderFieldLabel(orderForm, "platform", lang), { ph: "Email, Discord, Instagram..." })}{isOrderFieldVisible(orderForm, "commNote") && tx("commNote", resolveOrderFieldLabel(orderForm, "commNote", lang), { ml: true, full: true })}</div>,
-    <div className="form" key="6">{radios("display", "May I publicly display or share the commissioned artwork with credit? *", ["Yes, you may share it with credit.", "No, please keep my commission private.", "Discuss with me first."])}{isOrderFieldVisible(orderForm, "more") && tx("more", resolveOrderFieldLabel(orderForm, "more", lang), { ml: true, full: true })}</div>,
+        {a.select === "multiple" ? <div className="btns"><button className="ib" onClick={() => setQ(q - 1)} aria-label="Less">-</button><b>{q}</b><button className="ib" onClick={() => setQ(q + 1)} aria-label="More">+</button></div> : <input type="checkbox" style={{ width: 22, height: 22 }} checked={q > 0} disabled={a.required} onChange={(e) => setQ(e.target.checked ? 1 : 0)} aria-label={a.name} />}</div>); })}{x.addons.length === 0 && <p className="muted">No add-ons for this service.</p>}{customFieldsFor("addons")}</div>,
+    <div key="4"><p className="muted" style={{ marginBottom: 12 }}>Tell me how the artwork will be used. Commercial use may cost extra, based on the artist's terms.</p><div className="list">{licList().map((l) => <label key={l.id} className="switch"><span><b>{licenseText(l, lang)}</b><small className="muted" style={{ display: "block" }}>{l.type === "custom" ? "Custom quote" : l.type === "percent" ? "+" + l.value + "%" : l.value ? "+" + idr(l.value) : "Included"}{l.terms ? " - " + i18nText(l, "terms", lang, l.terms) : ""}</small></span><input type="radio" name="lic" checked={f.license === l.id} onChange={() => set("license")(l.id)} /></label>)}</div>{customFieldsFor("license")}</div>,
+    <div className="form" key="5">{isOrderFieldVisible(orderForm, "deadline") && <Field label={resolveOrderFieldLabel(orderForm, "deadline", lang)} hint="A preferred deadline is not a guaranteed completion date. The final date is confirmed in your proposal."><input type="date" className="in" value={f.deadline} onChange={(e) => set("deadline")(e.target.value)} /></Field>}{isOrderFieldVisible(orderForm, "rush") && radios("rush", resolveOrderFieldLabel(orderForm, "rush", lang), ORDER_FORM_FIXED_OPTIONS.rush)}{isOrderFieldVisible(orderForm, "platform") && tx("platform", resolveOrderFieldLabel(orderForm, "platform", lang), { ph: "Email, Discord, Instagram..." })}{isOrderFieldVisible(orderForm, "commNote") && tx("commNote", resolveOrderFieldLabel(orderForm, "commNote", lang), { ml: true, full: true })}{customFieldsFor("deadline")}</div>,
+    <div className="form" key="6">{radios("display", "May I publicly display or share the commissioned artwork with credit? *", ["Yes, you may share it with credit.", "No, please keep my commission private.", "Discuss with me first."])}{isOrderFieldVisible(orderForm, "more") && tx("more", resolveOrderFieldLabel(orderForm, "more", lang), { ml: true, full: true })}{customFieldsFor("display")}</div>,
     <div key="7"><div className="list">{[["Client", f.name + " (" + f.email + ")", 0], ["Service", s.title + (x.tiers.find((t) => t.id === f.tier) ? " - " + x.tiers.find((t) => t.id === f.tier).name : ""), 1], ["Character", (f.cname || "Not set") + ", " + f.chars + " character(s)", 1], [lang === "id" ? "Referensi pose" : "Pose references", commissionFileCounts(f.files).pose + (lang === "id" ? " file" : " file(s)"), 1], [lang === "id" ? "Referensi" : "References", commissionFileCounts(f.files).reference + " file(s)" + (f.urls.trim() ? (lang === "id" ? " dan tautan" : " and links") : ""), 2], ["Add-ons", c.lines.slice(1).map((l) => l[0]).join(", ") || "None", 3], ["License", c.lic ? c.lic.label : "-", 4], ["Deadline", (f.deadline || "None") + ", rush: " + f.rush, 5], ["Public display", f.display || "-", 6]].map(([k, v, n]) => <div key={k} className="rowi"><div className="grow"><small className="muted">{k}</small><div style={{ overflowWrap: "anywhere" }}>{k === "Service" ? serviceText(s, "title", lang) + (x.tiers.find((t) => t.id === f.tier) ? " - " + serviceItemText(s, "tiers", x.tiers.find((t) => t.id === f.tier), "name", lang) : "") : k === "License" && c.lic ? licenseText(c.lic, lang) : k === "Add-ons" ? c.lines.slice(1).map((line) => { const addon = x.addons.find((item) => line[0] === item.name || line[0].startsWith(item.name)); return addon ? serviceItemText(s, "addons", addon, "name", lang) + line[0].slice(addon.name.length) : line[0]; }).join(", ") || "None" : v}</div></div><Btn kind="ghost" size="sm" onClick={() => setStep(n)}>Edit</Btn></div>)}</div>
+      <div className="list" style={{ marginTop: 12 }}>{orderForm.steps.flatMap((configuredStep) => configuredStep.fields.filter((field) => field.custom === true).map((field) => ({ ...field, stepId: configuredStep.id }))).filter((field) => isOrderFieldVisible(orderForm, field.key)).map((field) => <div className="rowi" key={field.id}><div className="grow"><small className="muted">{resolveOrderFieldLabel(orderForm, field.key, lang)}</small><div style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{f[field.key] || "-"}</div></div><Btn kind="ghost" size="sm" onClick={() => setStep(ORDER_FORM_STEP_IDS.indexOf(field.stepId))}>Edit</Btn></div>)}</div>
+      {customFieldsFor("review")}
       <label className="switch" style={{ marginTop: 14 }}><span>I have read and agree to the Terms of Service.</span><input type="checkbox" checked={f.tos} onChange={(e) => set("tos")(e.target.checked)} /></label>{err.tos && <div className="err">{err.tos}</div>}
       <StoreBanner />{fail && <div className="note bad" style={{ marginTop: 12 }} role="alert">{fail}</div>}</div>,
   ];
@@ -6375,7 +6452,7 @@ function OrderDetail({ o, onBack, onSaved, lang = "en" }) {
   const [busy, setBusy] = useState("");
   const [pr, setPr] = useState({ delivery: "", notes: "", revision: "", paymentInfo: "" });
   useEffect(() => { Store.getTrack(o.id).then(setT).catch(() => setMsg("Could not load the client tracking record.")); }, [o.id]);
-  const f = d.form, set = (k) => (v) => setD((p) => ({ ...p, [k]: v }));
+  const f = d.form, customFields = Array.isArray(d.form?._customFields) ? d.form._customFields : [], set = (k) => (v) => setD((p) => ({ ...p, [k]: v }));
   const save = async (extra) => {
     const n = { ...d };
     if (n.payment === "Paid" && n.status === "Awaiting Payment") n.status = "Paid";
@@ -6514,6 +6591,7 @@ function OrderDetail({ o, onBack, onSaved, lang = "en" }) {
       <section className="card"><div className="meta"><b>{d.id}</b><span className="tag">{d.serviceTitle}</span><span className="tag">{fmtDate(d.createdAt)}</span></div>
         <div className="kv" style={{ marginTop: 12 }}><div className="kv-row"><Icon name="user" /><div><span>Client</span>{f.name} ({f.username || "no username"})</div></div><div className="kv-row"><Icon name="mail" /><div><span>Email (private)</span>{f.email}</div></div><div className="kv-row"><Icon name="globe" /><div><span>Links</span>{[f.ig, f.x, f.tt, f.yt, f.other].filter(Boolean).join(", ") || "None"}</div></div></div></section>
       <section className="card"><h3 style={{ marginBottom: 8 }}>Request</h3><p><b>Type:</b> {d.tierName}, {f.chars} character(s), background: {f.bg || "-"}</p><p><b>Character:</b> {f.cname || "-"}</p><p style={{ whiteSpace: "pre-line" }}><b>Lore:</b> {f.lore || "-"}</p><p style={{ whiteSpace: "pre-line" }}><b>Personality:</b> {f.pers || "-"}</p><p><b>Pose / mood / style:</b> {f.pose || "-"} / {f.mood || "-"} / {f.style || "-"}</p><p style={{ whiteSpace: "pre-line" }}><b>Details:</b> {f.extra || "-"}</p><p><b>License:</b> {E.licenseLabel}</p><p><b>Deadline:</b> {f.deadline || "None"} (rush: {f.rush}). <b>Platform:</b> {f.platform || "-"} {f.commNote}</p><p><b>Public display:</b> {f.display}</p><p style={{ whiteSpace: "pre-line" }}><b>Notes from client:</b> {f.more || "-"}</p>
+        {customFields.length > 0 && <><h3 style={{ margin: "12px 0 6px" }}>Additional form fields</h3><div className="list">{customFields.map((field) => <div className="rowi" key={field.id}><div className="grow"><small className="muted">{field.label?.[lang === "id" ? "id" : "en"] || field.label?.en || field.key}</small><div style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{f[field.key] || "-"}</div></div></div>)}</div></>}
         {(Array.isArray(f.files) ? f.files : []).some((fl) => commissionFileKind(fl) === "pose") && <><h3 style={{ margin: "12px 0 6px" }}>{lang === "id" ? "Referensi pose" : "Pose references"}</h3><div className="strip">{f.files.filter((fl) => commissionFileKind(fl) === "pose").map((fl) => <div key={fl.id}>{String(fl.type || "").startsWith("image/") ? <div className="art sq"><img src={fl.url} alt="" /></div> : null}<a href={fl.url} download={fl.name} style={{ overflowWrap: "anywhere" }}>Download {fl.name}</a></div>)}</div></>}<h3 style={{ margin: "12px 0 6px" }}>References</h3>{f.urls && <p style={{ whiteSpace: "pre-line", overflowWrap: "anywhere" }}>{f.urls}</p>}<div className="strip">{(Array.isArray(f.files) ? f.files : []).filter((fl) => commissionFileKind(fl) === "reference").map((fl) => <div key={fl.id}>{String(fl.type || "").startsWith("image/") ? <div className="art sq"><img src={fl.url} alt="" /></div> : null}<a href={fl.url} download={fl.name} style={{ overflowWrap: "anywhere" }}>Download {fl.name}</a></div>)}</div>
         <h3 style={{ margin: "12px 0 6px" }}>Client estimate: {idr(E.total)}{E.custom ? " + custom" : ""}</h3>{E.lines.map((l, i) => <div key={i} className="srow"><span>{l[0]}</span><b>{l[2] || idr(l[1])}</b></div>)}</section>
       <section className="card"><h3 style={{ marginBottom: 10 }}>Manage</h3><div className="form">
