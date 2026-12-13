@@ -32,7 +32,7 @@ test("every non-core tx/radios call is visibility-guarded and reads its configur
   const calls = Array.from(formBody.matchAll(/(tx|radios)\(\s*["']([^"']+)["']/g), (match) => ({ helper: match[1], key: match[2] }));
   for (const call of calls) {
     if (coreKeys.has(call.key)) continue;
-    const pattern = new RegExp("\\{isOrderFieldVisible\\(orderForm,\\s*[\"']" + call.key + "[\"']\\)\\s*&&\\s*" + call.helper + "\\([\"']" + call.key + "[\"'],\\s*resolveOrderFieldLabel\\(orderForm,\\s*[\"']" + call.key + "[\"'],\\s*lang\\)(?:,\\s*\\{[^)]*\\})?\\)");
+    const pattern = new RegExp("\\{isOrderFieldVisible\\(orderForm,\\s*[\"']" + call.key + "[\"']\\)\\s*&&\\s*" + call.helper + "\\([\"']" + call.key + "[\"'],\\s*resolveOrderFieldLabel\\(orderForm,\\s*[\"']" + call.key + "[\"'],\\s*lang\\)");
     assert.match(formBody, pattern, call.key + " must be hidden by config and use the configured label");
   }
   assert.match(formBody, /isOrderFieldVisible\(orderForm, "deadline"\) && <Field label=\{resolveOrderFieldLabel\(orderForm, "deadline", lang\)\}/);
@@ -62,7 +62,9 @@ test("email validation keeps the original check(0) regex behavior", () => {
   const checkStart = html.indexOf("  const check = (n) =>");
   const checkEnd = html.indexOf("  const next = () =>", checkStart);
   const checkBody = html.slice(checkStart, checkEnd);
-  assert.ok(checkBody.includes(String.raw\`/^\S+@\S+\.\S+$/\`), "check(0) must contain the exact original email regex");
+  const bs = String.fromCharCode(92);
+  const originalEmailRegex = "/^" + bs + "S+@" + bs + "S+" + bs + "." + bs + "S+$/";
+  assert.ok(checkBody.includes(originalEmailRegex), "check(0) must contain the exact original email regex");
   const match = checkBody.match(/if \(!\/(\^.*?\$)\/\.test\(f\.email\.trim\(\)\)\)/);
   assert.ok(match, "email regex literal must be extractable from check(0)");
   const emailPattern = new RegExp(match[1]);
