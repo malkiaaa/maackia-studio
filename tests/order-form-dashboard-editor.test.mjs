@@ -44,7 +44,7 @@ test("normalizer accepts custom short text, long text, and link fields with stab
   const normalized = api.normalizeOrderForm(raw);
   const custom = normalized.steps.find((step) => step.id === "client").fields.filter((field) => field.custom);
   assert.equal(custom.length, 3);
-  assert.deepEqual(custom.map((field) => field.type), ["text", "textarea", "link"]);
+  assert.deepEqual(Array.from(custom, (field) => field.type), ["text", "textarea", "link"]);
   assert.ok(custom.every((field) => field.key.startsWith("cf_")));
   assert.equal(new Set(custom.map((field) => field.key)).size, 3);
 });
