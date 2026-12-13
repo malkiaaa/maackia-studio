@@ -13,8 +13,21 @@ const keys = (config) => config.steps.flatMap((step) => step.fields.map((field) 
 
 test("default model has eight stable steps and every F0 key", () => {
   assert.deepEqual(Array.from(DEFAULT_ORDER_FORM.steps, (step) => step.id), ["client", "details", "references", "addons", "license", "deadline", "display", "review"]);
-  assert.deepEqual(Array.from(keys(DEFAULT_ORDER_FORM)).sort(), ["name","email","username","ig","x","tt","yt","other","want","type","chars","cname","lore","pers","pose","mood","style","bg","extra","files","urls","tier","addons","license","deadline","rush","platform","commNote","display","more","tos"].sort());
+  assert.deepEqual(Array.from(keys(DEFAULT_ORDER_FORM)).sort(), ["name","email","username","ig","x","tt","yt","other","want","chars","cname","lore","pers","pose","mood","style","bg","extra","files","urls","tier","addons","license","deadline","rush","platform","commNote","display","more","tos"].sort());
+  // `type` is intentionally excluded: the public form uses `tier` for Commission type.
+  assert.ok(!keys(DEFAULT_ORDER_FORM).includes("type"));
   assert.equal(DEFAULT_ORDER_FORM.steps.length, 8);
+});
+
+test("default config normalizes identically and preserves full display consent labels", () => {
+  const normalized = normalizeOrderForm(plain(DEFAULT_ORDER_FORM));
+  assert.equal(JSON.stringify(normalized), JSON.stringify(DEFAULT_ORDER_FORM));
+  const display = DEFAULT_ORDER_FORM.steps.find((step) => step.id === "display").fields.find((field) => field.key === "display");
+  const normalizedDisplay = normalized.steps.find((step) => step.id === "display").fields.find((field) => field.key === "display");
+  assert.equal(display.label.en.length, 71);
+  assert.equal(display.label.id.length, 112);
+  assert.equal(normalizedDisplay.label.en, display.label.en);
+  assert.equal(normalizedDisplay.label.id, display.label.id);
 });
 
 test("undefined, malformed, and partial configs normalize without throwing", () => {
@@ -58,6 +71,23 @@ test("at most ten custom fields per step and unsupported image fields are discar
   assert.equal(accepted.length, 10);
   assert.ok(accepted.every((field) => field.type === "text"));
   assert.ok(!accepted.some((field) => field.type === "image"));
+});
+
+test("duplicate custom IDs are discarded, including across different steps", () => {
+  const sameStep = normalizeOrderForm({ steps: [{ id: "client", fields: [
+    { custom: true, id: "duplicate", type: "text", label: { en: "First", id: "Pertama" } },
+    { custom: true, id: "duplicate", type: "textarea", label: { en: "Second", id: "Kedua" } }
+  ] }] });
+  const clientCustom = sameStep.steps[0].fields.filter((field) => field.custom);
+  assert.equal(clientCustom.length, 1);
+  assert.equal(clientCustom[0].label.en, "First");
+
+  const acrossSteps = normalizeOrderForm({ steps: [
+    { id: "client", fields: [{ custom: true, id: "shared", type: "text", label: { en: "First step", id: "Langkah pertama" } }] },
+    { id: "details", fields: [{ custom: true, id: "shared", type: "text", label: { en: "Second step", id: "Langkah kedua" } }] }
+  ] });
+  assert.equal(acrossSteps.steps[0].fields.filter((field) => field.custom).length, 1);
+  assert.equal(acrossSteps.steps[1].fields.filter((field) => field.custom).length, 0);
 });
 
 test("custom field keys are sanitized and never exceed 80 characters", () => {

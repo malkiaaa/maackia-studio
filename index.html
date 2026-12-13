@@ -5728,7 +5728,6 @@ const DEFAULT_ORDER_FORM = {
     ] },
     { id: "details", label: { en: "Details", id: "Detail" }, fields: [
       { key: "want", type: "text", label: { en: "What would you like me to create? *", id: "Apa yang ingin kamu minta untuk dibuat? *" }, required: true, core: true, visible: true },
-      { key: "type", type: "text", label: { en: "Commission type", id: "Jenis commission" }, required: false, core: false, visible: true },
       { key: "tier", type: "text", label: { en: "Commission type *", id: "Jenis commission *" }, required: true, core: true, visible: true },
       { key: "chars", type: "number", label: { en: "Number of characters", id: "Jumlah karakter" }, required: true, core: true, visible: true },
       { key: "cname", type: "text", label: { en: "Character name", id: "Nama karakter" }, required: false, core: false, visible: true },
@@ -5796,6 +5795,8 @@ function normalizeOrderForm(raw) {
   const clone = (value) => JSON.parse(JSON.stringify(value));
   const source = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
   const rawSteps = Array.isArray(source.steps) ? source.steps : [];
+  const usedCustomIds = new Set();
+  const usedFieldKeys = new Set(DEFAULT_ORDER_FORM.steps.flatMap((step) => step.fields.map((field) => field.key)));
   const steps = DEFAULT_ORDER_FORM.steps.map((baseStep) => {
     const incomingStep = rawSteps.find((item) => item && item.id === baseStep.id);
     const rawFields = incomingStep && Array.isArray(incomingStep.fields) ? incomingStep.fields : [];
@@ -5805,7 +5806,7 @@ function normalizeOrderForm(raw) {
       if (incoming && typeof incoming === "object") {
         if (incoming.label && typeof incoming.label === "object") {
           ["en", "id"].forEach((language) => {
-            if (typeof incoming.label[language] === "string") field.label[language] = incoming.label[language].slice(0, 60);
+            if (typeof incoming.label[language] === "string") field.label[language] = incoming.label[language].slice(0, 200);
           });
         }
         if (!field.core) field.visible = typeof incoming.visible === "boolean" ? incoming.visible : field.visible;
@@ -5826,12 +5827,15 @@ function normalizeOrderForm(raw) {
       const labelInput = incoming.label && typeof incoming.label === "object" ? incoming.label : {};
       const en = typeof labelInput.en === "string" ? labelInput.en.replace(/[\u0000-\u001f\u007f-\u009f]/g, "").trim().slice(0, 60) : "";
       const idLabel = typeof labelInput.id === "string" ? labelInput.id.replace(/[\u0000-\u001f\u007f-\u009f]/g, "").trim().slice(0, 60) : "";
-      if (!id || !en || !idLabel) return;
+      if (!id || !en || !idLabel || usedCustomIds.has(id)) return;
       const field = {
         id, key: customFieldKey({ id, label: { en } }), type: incoming.type,
         label: { en, id: idLabel }, required: incoming.required === true,
         core: false, custom: true, visible: incoming.visible !== false
       };
+      if (usedFieldKeys.has(field.key)) return;
+      usedCustomIds.add(id);
+      usedFieldKeys.add(field.key);
       if (field.type === "link") field.maxLength = 500;
       else field.maxLength = field.type === "text" ? 200 : 800;
       custom.push(field);
